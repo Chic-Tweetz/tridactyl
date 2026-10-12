@@ -733,7 +733,7 @@ async function onStateChanged(property?, _oldMode?, _oldValue?, _newValue?) {
     }
 
     // We aren't interested in numeric prefixes here, just discard them
-    let pressedKeys = contentState.keyseq
+    let pressedKeys = contentState.keyseq || []
     if (pressedKeys.length && isCountAware(mode))
         pressedKeys = keyseq.splitNumericPrefix(pressedKeys)[1]
 

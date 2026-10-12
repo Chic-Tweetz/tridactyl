@@ -64,7 +64,7 @@ config.addChangeListener("modesubconfigs", (_, neww) => {
 })
 
 export const contentState = new Proxy(
-    { mode: "normal" },
+    new ContentState(),
     {
         get(target, property: ContentStateProperty) {
             return target[property]
@@ -88,4 +88,4 @@ export const contentState = new Proxy(
             return true
         },
     },
-) as any as ContentState
+)
