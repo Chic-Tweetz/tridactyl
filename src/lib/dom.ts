@@ -452,11 +452,21 @@ export async function getVisibleElemsBySelector(selector: string | null = "*", f
     // Create IntersectionObservers in all frames
     return Promise.all(
         frameWins.map(async win => {
-            const elems = selector
-                ? Array.from(
-                    win.document.querySelectorAll(selector),
-                ).concat(...getShadowElementsBySelector(selector, win.document))
-                : elements.filter(elem => elem.ownerDocument === win.document)
+            // const elems = selector
+            //     ? Array.from(
+            //         win.document.querySelectorAll(selector),
+            //     ).concat(...getShadowElementsBySelector(selector, win.document))
+            //     : elements.filter(elem => elem.ownerDocument === win.document)
+
+            // Any reason to only allow either a selector or an elements array?
+            // We could merge them instead:
+            const elems = (selector
+                    ? Array.from(
+                        win.document.querySelectorAll(selector),
+                    ).concat(...getShadowElementsBySelector(selector, win.document))
+                    : []
+                ).concat(elements.filter(elem => elem.ownerDocument === win.document))
+
             if (elems.length === 0) {
                 return []
             }
@@ -818,7 +828,7 @@ export function addHintworthyJSElem(elem: Element) {
     hintworthy_js_elems_additions += 1
     if (
         hintworthy_js_elems_additions >=
-            HINTWORTHY_JS_ELEMS_PRUNE_INTERVAL ||
+            HINTWORTHY_JS_ELEMS_PRUNE_INTERVAL &&
         hintworthy_js_elems_map.size > MAX_HINTWORTHY_JS_ELEMS
     ) {
         pruneHintworthyJSElems()
@@ -827,20 +837,26 @@ export function addHintworthyJSElem(elem: Element) {
 
 export function getPrunedHintworthyJSElems() {
     pruneHintworthyJSElems()
-    const elems = []
+
+    // Might as well include onclicks here I feel
+    const elems = new Set(
+        getElemsBySelector("*", [el => Boolean((el as HTMLElement).onclick)])
+    )
+
     for (const [elem, ref] of hintworthy_js_elems_map) {
         if (!ref.deref() || !elem.isConnected) {
             hintworthy_js_elems_map.delete(elem)
         } else {
-            elems.push(elem)
+            elems.add(elem)
         }
     }
-    return elems
+    return Array.from(elems)
 }
 
 export function pruneHintworthyJSElems() {
+    const iter = hintworthy_js_elems_map.keys()
     while (hintworthy_js_elems_map.size > MAX_HINTWORTHY_JS_ELEMS) {
-        hintworthy_js_elems_map.delete(hintworthy_js_elems_map.keys().next().value)
+        hintworthy_js_elems_map.delete(iter.next().value)
     }
     hintworthy_js_elems_additions = 0
 }

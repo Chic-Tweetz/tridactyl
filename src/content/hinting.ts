@@ -1843,36 +1843,22 @@ export async function hintables(
     includeInvisible = false,
 ) {
     const jsElems = withjs
-        ? Array.from(
-              new Set([
-                  ...DOM.getPrunedHintworthyJSElems(),
-                  ...DOM.getElemsBySelector("*", [
-                      el => Boolean((el as HTMLElement).onclick),
-                  ]),
-              ]),
-          )
+        ? DOM.getPrunedHintworthyJSElems()
         : []
+
     const visibleJSElems = withjs && !includeInvisible
         ? DOM.getVisibleElemsBySelector(null, [], jsElems)
         : jsElems
+
     const elems = changeHintablesToLargestChild(
         includeInvisible
             ? DOM.getElemsBySelector(selectors, [])
-            : ((await DOM.getVisibleElemsBySelector(selectors))),
+            : await DOM.getVisibleElemsBySelector(selectors),
         includeInvisible,
     )
     const hintables: Hintables[] = [{ elements: elems }]
-    if (withjs) {
-        DOM.getElemsBySelector("*", [
-            el => {
-                if ((el as any).onclick) {
-                    DOM.addHintworthyJSElem(el)
-                    return true
-                }
-                return false
-            },
-        ])
 
+    if (withjs) {
         hintables.push({
             elements: changeHintablesToLargestChild(
                 await visibleJSElems,
