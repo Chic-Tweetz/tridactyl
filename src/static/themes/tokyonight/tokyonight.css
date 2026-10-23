@@ -233,7 +233,7 @@
 }
 
 #completions .sectionHeader {
-/*     display: none; */
+    /* Move headers below completions */
     position: absolute;
     bottom: 0;
     width: 100%
@@ -249,6 +249,8 @@
 
 #completions {
     order: 2;
+    /* Make a space for bottom headers */
+    margin-bottom: var(--tridactyl-cmplt-option-height);
 }
 
 #command-line-holder {
