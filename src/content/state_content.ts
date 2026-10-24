@@ -13,6 +13,8 @@ export type ModeName =
     | "visual"
     | "nmode"
 
+export type CustomModeName = ModeName | string
+
 export class PrevInput {
     inputId: string
     tab: number
@@ -20,7 +22,7 @@ export class PrevInput {
 }
 
 class ContentState {
-    mode: ModeName = "normal"
+    mode: CustomModeName = "normal"
     suffix = ""
     group = ""
     current_cmdline = ""
