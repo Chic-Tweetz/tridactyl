@@ -1,5 +1,11 @@
 # Paris changelog
 
+# Release 2026-10-24
+
+- New features
+    - should try to keep find results visible behind cmdline completions when tabbing through `:find`
+    - mostly merged a lot of master changes, let's hope nothing broke
+
 # Release 2026-10-07
 
 - Bug fixes
