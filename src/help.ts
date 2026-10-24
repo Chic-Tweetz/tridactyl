@@ -3,93 +3,94 @@
 import * as config from "@src/lib/config"
 import { formatExProgram, programSource } from "@src/lib/excmd"
 import { getModeMaps } from "@src/lib/binding"
+import { guarded } from "@src/lib/keyseq"
 
 /** Create the element that should contain keybinding information */
 function initTridactylSettingElem(
-    elem: HTMLElement,
-    kind: string,
+elem: HTMLElement,
+kind: string,
 ): HTMLElement {
-    let bindingNode = elem.getElementsByClassName(`Tridactyl${kind}`)[0]
-    if (bindingNode) {
-        Array.from(bindingNode.children)
-            .filter(e => e.tagName === "SPAN")
-            .forEach(e => e.parentNode.removeChild(e))
-    } else {
-        // Otherwise, create it
-        bindingNode = document.createElement("p")
-        bindingNode.className = `TridactylSetting Tridactyl${kind}`
-        bindingNode.textContent = kind + ": "
-        elem.insertBefore(bindingNode, elem.children[1])
-    }
-    return bindingNode as HTMLElement
+let bindingNode = elem.getElementsByClassName(`Tridactyl${kind}`)[0]
+if (bindingNode) {
+    Array.from(bindingNode.children)
+        .filter(e => e.tagName === "SPAN")
+        .forEach(e => e.parentNode.removeChild(e))
+} else {
+    // Otherwise, create it
+    bindingNode = document.createElement("p")
+    bindingNode.className = `TridactylSetting Tridactyl${kind}`
+    bindingNode.textContent = kind + ": "
+    elem.insertBefore(bindingNode, elem.children[1])
+}
+return bindingNode as HTMLElement
 }
 
 /** Return an object that maps excmd names to excmd documentation element */
 function getCommandElements() {
-    return Array.from(
-        document.querySelectorAll(
-            ".tsd-panel.tsd-member.tsd-kind-function.tsd-parent-kind-module",
-        ),
-    ).reduce((all, elem) => {
-        const fnName = Array.from(elem.children).find(e => e.tagName === "H3")
-        if (fnName) all[fnName.textContent] = elem
-        return all
-    }, {})
+return Array.from(
+    document.querySelectorAll(
+        ".tsd-panel.tsd-member.tsd-kind-function.tsd-parent-kind-module",
+    ),
+).reduce((all, elem) => {
+    const fnName = Array.from(elem.children).find(e => e.tagName === "H3")
+    if (fnName) all[fnName.textContent] = elem
+    return all
+}, {})
 }
 
 /** Update the doc with aliases fetched from the config */
 async function addSetting(settingName: string) {
-    const commandElems = getCommandElements()
-    // We're ignoring composite because it combines multiple excmds
-    delete (commandElems as any).composite
+const commandElems = getCommandElements()
+// We're ignoring composite because it combines multiple excmds
+delete (commandElems as any).composite
 
-    // Initialize or reset the <p> element that will contain settings in each commandElem
-    const settingElems: { [key: string]: HTMLElement } = Object.keys(
-        commandElems,
-    ).reduce((settingElems, cmdName) => {
-        settingElems[cmdName] = initTridactylSettingElem(
-            commandElems[cmdName],
-            settingName,
-        )
-        return settingElems
-    }, {})
+// Initialize or reset the <p> element that will contain settings in each commandElem
+const settingElems: { [key: string]: HTMLElement } = Object.keys(
+    commandElems,
+).reduce((settingElems, cmdName) => {
+    settingElems[cmdName] = initTridactylSettingElem(
+        commandElems[cmdName],
+        settingName,
+    )
+    return settingElems
+}, {})
 
-    const settings = await config.getAsyncDynamic(settingName)
-    // For each setting
-    for (const setting of Object.keys(settings)) {
-        let excmd: any = programSource(settings[setting]).split(" ")
-        // How can we automatically detect what commands can be skipped?
-        excmd = ["composite", "fillcmdline", "current_url"].includes(excmd[0])
+const settings = await config.getAsyncDynamic(settingName)
+// For each setting
+for (const setting of Object.keys(settings)) {
+    let excmd: any = programSource(settings[setting]).split(" ")
+    // How can we automatically detect what commands can be skipped?
+    excmd = ["composite", "fillcmdline", "current_url"].includes(excmd[0])
+        ? excmd[1]
+        : excmd[0]
+    // Find the corresponding setting
+    while (settings[excmd]) {
+        excmd = programSource(settings[excmd]).split(" ")
+        excmd = ["fillcmdline", "current_url"].includes(excmd[0])
             ? excmd[1]
             : excmd[0]
-        // Find the corresponding setting
-        while (settings[excmd]) {
-            excmd = programSource(settings[excmd]).split(" ")
-            excmd = ["fillcmdline", "current_url"].includes(excmd[0])
-                ? excmd[1]
-                : excmd[0]
-        }
-
-        // If there is an HTML element for settings that correspond to the excmd we just found
-        if (settingElems[excmd]) {
-            const settingSpan = document.createElement("span")
-            settingSpan.innerText = `${setting}: ${formatExProgram(
-                settings[setting],
-            )}`
-            settingSpan.title = formatExProgram(settings[setting])
-            // Add the setting to the element
-            settingElems[excmd].appendChild(settingSpan)
-            settingElems[excmd].appendChild(document.createTextNode(" "))
-        }
     }
 
-    // Remove all settingElems that do not have at least one setting
-    Object.values(settingElems)
-        .filter(
-            (e: HTMLElement) =>
-                !Array.from(e.children).find(c => c.tagName === "SPAN"),
-        )
-        .forEach((e: HTMLElement) => e.parentNode.removeChild(e))
+    // If there is an HTML element for settings that correspond to the excmd we just found
+    if (settingElems[excmd]) {
+        const settingSpan = document.createElement("span")
+        settingSpan.innerText = `${setting}: ${formatExProgram(
+            settings[setting],
+        )}`
+        settingSpan.title = formatExProgram(settings[setting])
+        // Add the setting to the element
+        settingElems[excmd].appendChild(settingSpan)
+        settingElems[excmd].appendChild(document.createTextNode(" "))
+    }
+}
+
+// Remove all settingElems that do not have at least one setting
+Object.values(settingElems)
+    .filter(
+        (e: HTMLElement) =>
+            !Array.from(e.children).find(c => c.tagName === "SPAN"),
+    )
+    .forEach((e: HTMLElement) => e.parentNode.removeChild(e))
 }
 
 async function onExcmdPageLoad() {
@@ -163,7 +164,7 @@ function addSettingInputs() {
                 input.value = value
                 input.id = "TridactylSettingInput_" + input.name
                 input.className = inputClassName
-                input.addEventListener("keyup", onKeyUp)
+                input.addEventListener("keyup", guarded(onKeyUp))
 
                 const div = document.createElement("div")
                 div.appendChild(document.createTextNode("Current value:"))

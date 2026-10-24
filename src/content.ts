@@ -14,7 +14,7 @@ import "@src/lib/html-tagged-template"
 /* import "@src/excmds_content" */
 /* import "@src/content/hinting" */
 import * as config from "@src/lib/config"
-import { formatExProgram } from "@src/lib/excmd"
+import { ExProgram, formatExProgram } from "@src/lib/excmd"
 import * as Logging from "@src/lib/logging"
 const logger = new Logging.Logger("content")
 logger.debug("Tridactyl content script loaded, boss!")
@@ -87,12 +87,12 @@ addContentStateChangedListener((property, _mode, oldValue, newValue) => {
     modeAutocmdQueue = modeAutocmdQueue
         .then(async () => {
             try {
-                await excmds.loadaucmds("ModeLeave", oldValue)
+                await excmds.loadaucmds("ModeLeave", oldValue as string)
             } finally {
-                await excmds.loadaucmds("ModeEnter", newValue)
+                await excmds.loadaucmds("ModeEnter", newValue as string)
             }
         })
-        .catch(error => void logger.error(error))
+        .catch((error): void => void logger.error(error))
 })
 messaging.addListener(
     "excmd_content",
@@ -101,7 +101,7 @@ messaging.addListener(
 messaging.addListener(
     "controller_content",
     messaging.attributeCaller({
-        acceptExCmd: async (exstr, source) => {
+        acceptExCmd: async (exstr: string | ExProgram, source: "commandline" | "content") => {
             const exversion =
                 source === "commandline"
                     ? await config.getAsync("exversion")
@@ -238,10 +238,13 @@ config.getAsync("preventautofocusjackhammer").then(allowautofocus => {
             elem.removeEventListener("blur", focusElem)
             elem.removeEventListener("focusout", focusElem)
             clearInterval(interval)
-            window.removeEventListener("keydown", stopResettingFocus)
+            window.removeEventListener(
+                "keydown",
+                keyseq.guarded(stopResettingFocus),
+            )
             window.removeEventListener("mousedown", stopResettingFocus)
         }
-        window.addEventListener("keydown", stopResettingFocus)
+        window.addEventListener("keydown", keyseq.guarded(stopResettingFocus))
         window.addEventListener("mousedown", stopResettingFocus)
     }
     const tryPreventAutoFocus = () => {
@@ -260,7 +263,8 @@ config.getAsync("preventautofocusjackhammer").then(allowautofocus => {
     }
     tryPreventAutoFocus()
 })
-window["tri"] = Object.assign(Object.create(null), {
+window["tri"] = {
+    __proto__: null,
     browserBg: webext.browserBg,
     bg: backgroundProxy.backgroundProxy,
     commandline_content,
@@ -284,10 +288,8 @@ window["tri"] = Object.assign(Object.create(null), {
     scrolling,
     visual,
     webext,
-    l: value =>
-        typeof value?.then === "function"
-            ? value.then(console.log).catch(console.error)
-            : console.log(value),
+    l: (value: unknown) =>
+        Promise.resolve(value).then(console.log).catch(console.error),
     native,
     styling,
     contentLocation: window.location,
@@ -295,7 +297,7 @@ window["tri"] = Object.assign(Object.create(null), {
     R,
     updates,
     urlutils,
-})
+}
 
 logger.info("Loaded commandline content?", commandline_content)
 
@@ -412,7 +414,7 @@ if (
 }
 
 // Really bad status indicator
-let statusIndicator
+let statusIndicator: HTMLSpanElement
 function mountStatusIndicator() {
     if (statusIndicator.isConnected || config.get("modeindicator") !== "true") return
     hud.addElement(statusIndicator, { mouseable: "hide", name: "modeindicator" })
@@ -491,15 +493,15 @@ function addStatusIndicator() {
     }
 
     // This listener makes the modeindicator disappear when the mouse goes over it
-    statusIndicator.addEventListener("mouseenter", ev => {
-        const target = ev.target
+    statusIndicator.addEventListener("mouseenter", () => {
+        const target = statusIndicator
         const rect = target.getBoundingClientRect()
         target.classList.add("TridactylInvisible")
-        const onMouseOut = ev => {
+        const onMouseOut = (ev: MouseEvent) => {
             // If the mouse event happened out of the mode indicator boundaries
             if (
                 ev.clientX < rect.x ||
-                ev.clientX > rect.x + rect.with ||
+                ev.clientX > rect.x + rect.width ||
                 ev.clientY < rect.y ||
                 ev.clientY > rect.y + rect.height
             ) {
@@ -531,8 +533,8 @@ function addStatusIndicator() {
     })
 
     async function updateStatusIndicator(_property, _oldMode, _oldValue, _newValue) {
-        let mode
-        let modeClass
+        let mode: string
+        let modeClass: string
         if (contentState.pseudo_mode) {
             if (contentState.mode === "gobble") {
                 mode = "gobble|" + contentState.pseudo_mode
@@ -566,7 +568,7 @@ function addStatusIndicator() {
             "modeindicatorshowkeys",
         )
 
-        let result
+        let result: string
         if (modeindicatorshowkeys === "true" && suffix !== "") {
             result = mode + " " + suffix
         } else {
@@ -632,8 +634,8 @@ let leaveGithubAlone = false // don't wait for the config before adding the list
 config.getAsync("leavegithubalone").then(v => {
     leaveGithubAlone = v === "true"
 });
-function protectSlash(e) {
-    if (!e.isTrusted || leaveGithubAlone ) return
+function protectSlash(e: Event) {
+    if (!keyseq.isTrustedKeyboardEvent(e) || leaveGithubAlone ) return
     const protectedKeys = (config.get("blacklistkeys") || []).concat(
         Object.keys(config.get("browsermaps") || {}),
     )

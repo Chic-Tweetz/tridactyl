@@ -756,7 +756,7 @@ export class default_config {
      *
      * You can make a new one with `command alias ex-command`.
      */
-    exaliases = {
+    exaliases: Record<string, string> = {
         alias: "command",
         au: "autocmd",
         aucon: "autocontain",
@@ -1393,10 +1393,41 @@ export class default_config {
      * General completions options - NB: options are set according to our internal completion source name - see - `src/completions/[name].ts` in the Tridactyl source.
      */
     completions = {
+        Theme: {
+            insertcompletion: "false",
+            autoselect: "true",
+        },
+        Extensions: {
+            insertcompletion: "false",
+            autoselect: "true",
+        },
+        Help: {
+            insertcompletion: "false",
+            autoselect: "true",
+        },
+        Apropos: {
+            insertcompletion: "false",
+            autoselect: "true",
+        },
+        Window: {
+            insertcompletion: "false",
+            autoselect: "true",
+        },
+        Container: {
+            insertcompletion: "false",
+            autoselect: "true",
+        },
+        Find: {
+            /** Allow ex.insert_character_or_completion to insert the selected completion. */
+            insertcompletion: "false",
+            autoselect: "true",
+        },
         Goto: {
+            insertcompletion: "false",
             autoselect: "true",
         },
         Tab: {
+            insertcompletion: "false",
             /**
              * Whether to automatically select the closest matching completion
              */
@@ -1412,21 +1443,27 @@ export class default_config {
             statusstylepretty: "false",
         },
         TabAll: {
+            insertcompletion: "false",
             autoselect: "true",
         },
         TabGroup: {
+            insertcompletion: "false",
             autoselect: "true",
         },
         Rss: {
+            insertcompletion: "true",
             autoselect: "true",
         },
         Bmark: {
+            insertcompletion: "false",
             autoselect: "true",
         },
         History: {
+            insertcompletion: "true",
             autoselect: "false",
         },
         Sessions: {
+            insertcompletion: "false",
             autoselect: "true",
         },
     }
@@ -2474,7 +2511,7 @@ export const mergeDeepCull = R.pipe(mergeDeep, removeNull)
 export const DEFAULTS = mergeDeepCull(
     o(new default_config()),
     platform_defaults[platform.getPlatformOs()],
-)
+) as default_config
 
 /** Given an object and a target, extract the target if it exists, else return undefined
 
@@ -2660,6 +2697,8 @@ export function getURLWithSources(url: string | null, target: string[]) {
  *  An undefined URL will be converted to the current location.
     @hidden
  */
+export function get<K extends keyof default_config>(key: K): default_config[K]
+export function get(target_typed?: keyof default_config, ...target: string[]): any
 export function get(target_typed?: keyof default_config, ...target: string[]) {
     let loc = window.location
     if ((window as any).tri && (window as any).tri.contentLocation)
@@ -2716,6 +2755,7 @@ export function getDynamic(...target: string[]) {
 
     Please only use this with targets that will be used at runtime - it skips static checks. Prefer [[getAsync]].
  */
+
 export async function getAsyncDynamic(...target: string[]) {
     return getAsync(target[0] as keyof default_config, ...target.slice(1))
 }
@@ -2726,6 +2766,8 @@ export async function getAsyncDynamic(...target: string[]) {
     This is useful if you are a content script and you've just been loaded.
     @hidden
  */
+export function getAsync<K extends keyof default_config>(key: K): Promise<default_config[K]>
+export function getAsync(target_typed?: keyof default_config, ...target: string[]): Promise<any>
 export async function getAsync(
     target_typed?: keyof default_config,
     ...target: string[]

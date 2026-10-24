@@ -515,7 +515,11 @@ export async function getVisibleElemsBySelector(selector: string | null = "*", f
                 setTimeout(() => {
                     if (!started) {
                         logger.error("IntersectionObserver failed to observe")
-                        observer.disconnect()
+                        try {
+                            observer.disconnect()
+                        } catch {
+                            // A removed frame can leave a dead observer.
+                        }
                         resolve([])
                     }
                 }, 500)
@@ -524,7 +528,7 @@ export async function getVisibleElemsBySelector(selector: string | null = "*", f
     ).then(intersectingElems =>
         intersectingElems
             .flat()
-            .filter(el => isPainted(el as HTMLElement) &&
+            .filter(el => isNodeAlive(el as Node) && isPainted(el as HTMLElement) &&
                 !HUD.isHUDElement(el) &&
                 (!hideObscured || isUnobscured(el as Element)) &&
                 !(
@@ -810,53 +814,28 @@ export function compareElementArea(a: HTMLElement, b: HTMLElement): number {
     return aArea - bArea
 }
 
-// Alternative idea: keep track of iframes we have elements from
-// and associate elements with those iframes
-// so that if the iframe is lost we can just skip all elements from it
-//
-// This is stupid (this map is for dealing with dead elements btw)
-// Maybe I can just do this for iframe elements somehow
-// If only weak sets were iterable
-const hintworthy_js_elems_map: Map<Element, WeakRef<Element>> = new Map()
+/** Return false if Firefox no longer permits access to a node. */
+export function isNodeAlive(node: Node): boolean {
+    try {
+        return !!node?.nodeType
+    } catch {
+        return false
+    }
+}
+
+export const hintworthy_js_elems: Set<Element> = new Set()
 const MAX_HINTWORTHY_JS_ELEMS = 1000
 const HINTWORTHY_JS_ELEMS_PRUNE_INTERVAL = 100
 let hintworthy_js_elems_additions = 0
 
-export function addHintworthyJSElem(elem: Element) {
-    if (hintworthy_js_elems_map.has(elem)) return
-    hintworthy_js_elems_map.set(elem, new WeakRef(elem))
-    hintworthy_js_elems_additions += 1
-    if (
-        hintworthy_js_elems_additions >=
-            HINTWORTHY_JS_ELEMS_PRUNE_INTERVAL &&
-        hintworthy_js_elems_map.size > MAX_HINTWORTHY_JS_ELEMS
-    ) {
-        pruneHintworthyJSElems()
-    }
-}
-
-export function getPrunedHintworthyJSElems() {
-    pruneHintworthyJSElems()
-
-    // Might as well include onclicks here I feel
-    const elems = new Set(
-        getElemsBySelector("*", [el => Boolean((el as HTMLElement).onclick)])
-    )
-
-    for (const [elem, ref] of hintworthy_js_elems_map) {
-        if (!ref.deref() || !elem.isConnected) {
-            hintworthy_js_elems_map.delete(elem)
-        } else {
-            elems.add(elem)
+export function pruneHintworthyJSElems() {
+    for (const elem of hintworthy_js_elems) {
+        if (!isNodeAlive(elem) || !elem.isConnected) {
+            hintworthy_js_elems.delete(elem)
         }
     }
-    return Array.from(elems)
-}
-
-export function pruneHintworthyJSElems() {
-    const iter = hintworthy_js_elems_map.keys()
-    while (hintworthy_js_elems_map.size > MAX_HINTWORTHY_JS_ELEMS) {
-        hintworthy_js_elems_map.delete(iter.next().value)
+    while (hintworthy_js_elems.size > MAX_HINTWORTHY_JS_ELEMS) {
+        hintworthy_js_elems.delete(hintworthy_js_elems.values().next().value)
     }
     hintworthy_js_elems_additions = 0
 }
@@ -915,16 +894,25 @@ export function registerEvListenerAction(
         case "mouseup":
         case "mouseover":
             if (add) {
-                addHintworthyJSElem(elem)
+                hintworthy_js_elems.add(elem)
+                hintworthy_js_elems_additions += 1
+                if (
+                    hintworthy_js_elems_additions >=
+                        HINTWORTHY_JS_ELEMS_PRUNE_INTERVAL ||
+                    hintworthy_js_elems.size > MAX_HINTWORTHY_JS_ELEMS
+                ) {
+                    pruneHintworthyJSElems()
+                }
             } else {
                 // Possible bug: If a page adds an event listener for "click" and
                 // "mousedown" and removes "mousedown" twice, we lose track of the
                 // elem even though it still has a "click" listener.
                 // Fixing this might not be worth the added complexity.
-                hintworthy_js_elems_map.delete(elem)
+                hintworthy_js_elems.delete(elem)
             }
     }
 }
+
 
 /** Replace the page's addEventListener with a closure containing a reference
  *  to the original addEventListener and [[registerEvListenerAction]]. Do the

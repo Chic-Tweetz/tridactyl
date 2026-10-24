@@ -210,9 +210,9 @@ class HintState {
     }
 
     focusFirstParentHint() {
-        let parent = this.focusedHint.target.deref()?.parentElement
+        let parent = this.focusedHint.target.parentElement
         while (parent) {
-            const parentHint = this.hints.find(h => h.target.deref() === parent)
+            const parentHint = this.hints.find(h => h.target === parent)
             if (parentHint) {
                 this.focusedHint.focused = false
                 this.focusedHint = parentHint
@@ -519,12 +519,12 @@ function render() {
                 hint.flag.hidden = hint.hidden
                 if (hint.hidden) {
                     if (renderState.useHintClass)
-                        hint.target.deref()?.classList?.remove("TridactylHintElem")
+                        hint.aliveTarget?.classList?.remove("TridactylHintElem")
                     hint.highlight?.setAttribute("hidden", "")
                     hint.outline?.setAttribute("hidden", "")
                 } else {
                     if (renderState.useHintClass)
-                        hint.target.deref()?.classList?.add("TridactylHintElem")
+                        hint.aliveTarget?.classList?.add("TridactylHintElem")
                     hint.highlight?.removeAttribute("hidden")
                     hint.outline?.removeAttribute("hidden")
                 }
@@ -662,14 +662,14 @@ export function hintPage(
         buildHints(hintableElements, hint => {
             const state = modeState
             state.cleanUpHints()
-            hint.result = onSelect(hint.target.deref(), state.modifierKeys)
+            hint.result = onSelect(hint.aliveTarget, state.modifierKeys)
             state.selectedHints.push(hint)
             if (modeState === state) reset()
         })
     } else {
         buildHints(hintableElements, hint => {
             const state = modeState
-            hint.result = onSelect(hint.target.deref(), state.modifierKeys)
+            hint.result = onSelect(hint.aliveTarget, state.modifierKeys)
             state.selectedHints.push(hint)
             state.textfilter = [""]
             state.filterByText = filterByText
@@ -707,7 +707,7 @@ export function hintPage(
     //      - are either _not_ <a>
     //      - or their href points to the sampe place as first one
 
-    const firstTarget = modeState.hints[0].target.deref()
+    const firstTarget = modeState.hints[0].aliveTarget
 
     const firstTargetIsSelectable = (): boolean =>
         firstTarget instanceof HTMLAnchorElement &&
@@ -718,8 +718,8 @@ export function hintPage(
         undefined ===
         modeState.hints.find(
             h =>
-                !(h.target.deref() instanceof HTMLAnchorElement) ||
-                (h.target.deref() as HTMLAnchorElement).href !== (firstTarget as HTMLAnchorElement).href,
+                !(h.aliveTarget instanceof HTMLAnchorElement) ||
+                h.aliveTarget?.href !== (firstTarget as HTMLAnchorElement).href,
         )
 
     if (
@@ -990,7 +990,7 @@ type HintSelectedCallback = (x: any, modifiers?: string) => any
 /** Place a flag by each hintworthy element
 @hidden */
 class Hint {
-    public readonly target: WeakRef<Element>
+    public readonly target: Element
     public readonly flag = document.createElement("span")
     public highlight: HTMLElement | null = null
     public outline: HTMLElement | null = null
@@ -1016,7 +1016,7 @@ class Hint {
         private readonly onSelect: HintSelectedCallback,
         classes?: string[],
     ) {
-        this.target = new WeakRef(target)
+        this.target = target
         this.unfilteredName = name
 
         // A span for each char so typed chars can be styled differently
@@ -1036,7 +1036,7 @@ class Hint {
     }
 
     public static isHintable(target: Element): boolean {
-        return target.getClientRects().length > 0
+        return DOM.isNodeAlive(target) && target.getClientRects().length > 0
     }
 
     setName(n: string) {
@@ -1088,12 +1088,13 @@ class Hint {
     }
 
     set focused(focus: boolean) {
+        const target = this.aliveTarget
         if (focus) {
             if (renderState.useActiveHintClass)
-                this.target.deref()?.classList?.add("TridactylHintActive")
+                target?.classList?.add("TridactylHintActive")
 
             if (renderState.useHintClass)
-                this.target.deref()?.classList?.remove("TridactylHintElem")
+                target?.classList?.remove("TridactylHintElem")
 
             if (this.highlight)
                 this.highlight.classList.add("TridactylHintHighlightActive")
@@ -1104,10 +1105,10 @@ class Hint {
             this.flag.classList.add("TridactylHintSpanActive")
         } else {
             if (renderState.useHintClass)
-                this.target.deref()?.classList?.add("TridactylHintElem")
+                target?.classList?.add("TridactylHintElem")
 
             if (renderState.useActiveHintClass)
-                this.target.deref()?.classList?.remove("TridactylHintActive")
+                target?.classList?.remove("TridactylHintActive")
 
             if (this.highlight)
                 this.highlight.classList.remove("TridactylHintHighlightActive")
@@ -1141,6 +1142,13 @@ class Hint {
         return this._y
     }
 
+    get aliveTarget() {
+        if (DOM.isNodeAlive(this.target))
+            return this.target
+        else
+            return null
+    }
+
     public setPos(x: number, y: number) {
         this._x = x
         this._y = y
@@ -1169,7 +1177,7 @@ class Hint {
     }
 
     public updateTargetRects() {
-        const target = this.target.deref()
+        const target = this.aliveTarget
         if (!target) {
             this.noRects = true
             return
@@ -1842,8 +1850,16 @@ export async function hintables(
     withjs = false,
     includeInvisible = false,
 ) {
+    if (withjs) DOM.pruneHintworthyJSElems()
     const jsElems = withjs
-        ? DOM.getPrunedHintworthyJSElems()
+        ? Array.from(
+              new Set([
+                  ...DOM.hintworthy_js_elems,
+                  ...DOM.getElemsBySelector("*", [
+                      el => Boolean((el as HTMLElement).onclick),
+                  ]),
+              ]),
+          )
         : []
 
     const visibleJSElems = withjs && !includeInvisible
@@ -1980,7 +1996,7 @@ function filterByText(match?: string[]) {
         hideFlags()
 
         modeState.activeHints.forEach(h => {
-            if (!h.target.deref() || !DOM.isVisible(h.target.deref())) h.active = false
+            if (!h.aliveTarget || !DOM.isVisible(h.target)) h.active = false
         })
 
         if (!modeState.activeHints.length) {
@@ -2012,7 +2028,7 @@ function filterByText(match?: string[]) {
     let focus = modeState.focusedHint
 
     for (const hint of modeState.hints) {
-        const el = hint.target.deref()
+        const el = hint.aliveTarget
         if (!el) {
             hint.active = false
             continue
@@ -2198,7 +2214,7 @@ export function parser(keys: keyseq.MinimalKey[]) {
 }
 
 function getHints(): { target: Element; flag: Element }[] {
-    return modeState.hints.map(h => ({ target: h.target.deref(), flag: h.flag }))
+    return modeState.hints.map(h => ({ target: h.aliveTarget, flag: h.flag }))
 }
 
 function hideFlags() {
@@ -2245,7 +2261,7 @@ function filterHints(
     const active: Hint[] = []
 
     for (const h of hints) {
-        const el = h.target.deref()
+        const el = h.aliveTarget
         if (!el || !predicate(el, h.flag)) h.active = false
         else {
             h.active = true

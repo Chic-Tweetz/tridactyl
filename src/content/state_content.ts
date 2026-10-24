@@ -30,22 +30,13 @@ class ContentState {
     keyseq: MinimalKey[] = []
 }
 
-export type ContentStateProperty =
-    | "mode"
-    | "cmdHistory"
-    | "prevInputs"
-    | "suffix"
-    | "typedKeys"
-    | "group"
-    | "pseudo_mode"
-    | "blocking_keypresses"
-    | "keyseq"
+export type ContentStateProperty = keyof ContentState
 
 export type ContentStateChangedCallback = (
     property: ContentStateProperty,
-    oldMode: any,
-    oldValue: any,
-    newValue: any,
+    oldMode: string,
+    oldValue: string | boolean | MinimalKey[],
+    newValue: string | boolean | MinimalKey[],
 ) => void
 
 const onChangedListeners: ContentStateChangedCallback[] = []
@@ -75,8 +66,7 @@ export const contentState = new Proxy(
 
             const oldValue = target[property]
             const mode = target.mode
-
-            target[property] = newValue
+            target[property as keyof ContentStateProperty] = newValue
 
             if (oldValue === newValue) return true
             for (const listener of onChangedListeners) {

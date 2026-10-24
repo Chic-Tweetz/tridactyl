@@ -1,5 +1,5 @@
 import * as config from "@src/lib/config"
-import * as dom from "@src/lib/dom"
+import { activeElement, isNodeAlive } from "@src/lib/dom"
 
 type scrollingDirection = "scrollLeft" | "scrollTop"
 
@@ -173,6 +173,7 @@ class ScrollingData {
 
     /** Updates the position of this.elem, returns true if the element has been scrolled, false otherwise. */
     private scrollStep(): boolean {
+        if (!isNodeAlive(this.elem)) return false
         const prevScrollPos: number = this.elem[this.scrollDirection]
         const target = this.getStep()
         const options: ScrollToOptions = { behavior: "instant" }
@@ -222,6 +223,7 @@ export async function scroll(
     if (smooth === "false") duration = 0
     else if (duration === undefined) duration = await getDuration()
     if (generation !== scrollGeneration) return true
+    if (!isNodeAlive(e)) return false
 
     let didScroll = false
     if (xDistance !== 0) {
@@ -245,9 +247,8 @@ export async function scroll(
     return didScroll
 }
 
-// WeakRef avoids error if currentFocused is an element that was in a since removed iframe
 let currentFocused
-setCurrentFocus(dom.activeElement())
+setCurrentFocus(activeElement())
 
 let lastRecursiveScrolled = null
 let lastFocused = null
@@ -255,11 +256,14 @@ let lastX = 0
 let lastY = 0
 
 export function getCurrentFocus(): Element | undefined {
-    return currentFocused?.deref()
+    if (isNodeAlive(currentFocused))
+        return currentFocused
+    currentFocused = null
+    return null
 }
 
 export function setCurrentFocus(elem: Element | null | undefined) {
-    currentFocused = elem ? new WeakRef(elem) : null
+    currentFocused = elem ? elem : null
 }
 
 function focusHandler(event) {
@@ -286,6 +290,9 @@ export async function recursiveScroll(
     node?: Element,
     generation = scrollGeneration,
 ) {
+    if (!isNodeAlive(currentFocused)) currentFocused = document.activeElement
+    if (!isNodeAlive(lastRecursiveScrolled)) lastRecursiveScrolled = null
+    if (node && !isNodeAlive(node)) return false
     let startingFromCached = false
     if (!node) {
         const sameSignX = xDistance < 0 === lastX < 0
@@ -306,7 +313,7 @@ export async function recursiveScroll(
             node = getCurrentFocus()
             while (true) {
                 if (await scroll(xDistance, yDistance, node, undefined, generation)) return true
-                node = node.parentElement
+                node = isNodeAlive(node) ? node.parentElement : null
                 if (!node) break
             }
 
@@ -322,7 +329,8 @@ export async function recursiveScroll(
         // If node is undefined or if we managed to scroll it
         if (
             (await scroll(xDistance, yDistance, treeWalker.currentNode, undefined, generation)) ||
-            ((treeWalker.currentNode as any).contentDocument &&
+            (isNodeAlive(treeWalker.currentNode) &&
+                (treeWalker.currentNode as any).contentDocument &&
                 !(treeWalker.currentNode as any).src?.startsWith(
                     "moz-extension://",
                 ) &&

@@ -6,7 +6,7 @@ import * as proxy_background from "@src/lib/browser_proxy_background"
 import * as controller from "@src/lib/controller"
 import { omniscient_controller } from "@src/lib/omniscient_controller"
 import * as perf from "@src/perf"
-import { listenForCounters } from "@src/perf"
+import { listenForCounters, statsLogger } from "@src/perf"
 import * as messaging from "@src/lib/messaging"
 import { messageTabChanges } from "@src/background/tab_changes"
 import * as excmds_background from "@src/.excmds_background.generated"
@@ -293,8 +293,6 @@ browser.tabs.onRemoved.addListener(aucon.tabRemovedListener)
 
 const jsCache = new Map<string, string>()
 
-// An object to collect all of our statistics in one place.
-const statsLogger: perf.StatsLogger = new perf.StatsLogger()
 const messages = {
     browser_action_background: {
         getState: browser_action.getState,
@@ -322,10 +320,7 @@ const messages = {
         set: (source, content) => jsCache.set(source, content),
     },
     content_location_background: {
-        get: () => {
-            console.log("get?", window.tri.contentLocation.href)
-            return window.tri.contentLocation.href
-        }
+        get: () => (window.tri.contentLocation as URL).href,
     },
 }
 export type Messages = typeof messages
