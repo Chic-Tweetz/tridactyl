@@ -105,6 +105,7 @@ const commandline_state = {
     resolveCloseWaiters,
     state,
     custom_callback,
+    movable: false,
 }
 
 // Click a completion cell to copy its contents to the clipboard
@@ -512,6 +513,8 @@ export function refresh_completions(exstr: string) {
 
 function refreshCompletions(exstr: string) {
     if (!commandline_state.activeCompletions) enableCompletions()
+    let mayTranslateIframe = false
+    let shouldRefresh = false
     // We can't use the regular logging mechanism because the user is using the command line.
     return Promise.all(
         commandline_state.activeCompletions.map(comp =>
@@ -520,9 +523,11 @@ function refreshCompletions(exstr: string) {
                 .then(() => {
                     // It looks like commandline_content's resizeObserver has a ~1 frame delay perhaps?
                     // which is usually fine but can make the commandline flicker when completions move
-                    if (comp.shouldRefresh()) {
-                        messageTab("commandline_content", "resize_iframe")
-                    }
+                    // if (comp.shouldRefresh()) {
+                    //     messageTab("commandline_content", "resize_iframe")
+                    // }
+                    shouldRefresh ||= comp.shouldRefresh()
+                    mayTranslateIframe ||= comp.mayMoveIframe()
                 })
                 // .then(() => {
                 //     if (comp.shouldRefresh()) {
@@ -532,6 +537,16 @@ function refreshCompletions(exstr: string) {
                 .catch(err => console.error(err)),
         ),
     )
+    .then(r => {
+        if (shouldRefresh)
+            messageTab("commandline_content", "resize_iframe")
+
+        if (commandline_state.movable && !mayTranslateIframe)
+            messageTab("commandline_content", "remove_iframe_translation")
+
+        commandline_state.movable = mayTranslateIframe
+        return r
+    })
 }
 
 /** @hidden **/
@@ -563,7 +578,7 @@ async function updateCompletions(exstr: string, session = commandSession) {
 
 /** @hidden **/
 function clInputValueChanged() {
-    clear_completions_limit()
+    // clear_completions_limit()
     const exstr = commandline_state.clInput.value
     const session = commandSession
     contentState.current_cmdline = exstr

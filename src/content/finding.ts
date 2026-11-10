@@ -4,8 +4,7 @@ import { browserBg, ownTabId } from "@src/lib/webext"
 import state from "@src/state"
 import * as State from "@src/state"
 import { compute as scrollCompute } from "compute-scroll-into-view"
-import { getIframe } from "@src/content/commandline_content"
-import { messageOwnTab } from "@src/lib/messaging"
+import { move_to_reveal } from "@src/content/commandline_content"
 
 // The host is the shadow root of a span used to contain all highlighting
 // elements. This is the least disruptive way of highlighting text in a page.
@@ -78,10 +77,6 @@ class SharedRangeView {
         return SharedRangeView.shared
     }
 }
-
-let largestCmdlineRect = null
-let previousCmdlineRect = null
-let cmdlineIsLikelyTopAnchored = false
 
 class FindHighlight extends HTMLSpanElement {
     public top = Infinity
@@ -256,72 +251,8 @@ class FindHighlight extends HTMLSpanElement {
             this.scrollIntoView({ block: "center", inline: "center" })
         }
 
-        const getIframeRect = () => {
-            const iframeRect = getIframe()?.getBoundingClientRect()
-            if (!iframeRect) return null
+        move_to_reveal(this.getBoundingClientRect())
 
-            // If we store previous iframe rect results...
-            // May be able to figure out if iframe is top-anchored
-            // And the largest rect would be the iframe with most completions(?)
-            if (previousCmdlineRect) {
-                if (
-                    previousCmdlineRect.top === iframeRect.top &&
-                    previousCmdlineRect.bottom !== iframeRect.bottom
-                ) {
-                    cmdlineIsLikelyTopAnchored = true
-                } else if (
-                    previousCmdlineRect.bottom === iframeRect.bottom &&
-                    previousCmdlineRect.top !== iframeRect.top
-                ) {
-                    cmdlineIsLikelyTopAnchored = false
-                }
-            }
-            previousCmdlineRect = iframeRect
-
-            // This may be useful to know but is not used yet
-            if (!largestCmdlineRect || (iframeRect.height > largestCmdlineRect.height))
-                largestCmdlineRect = iframeRect
-            return iframeRect
-        }
-
-        const iframeRect = getIframeRect()
-        if (iframeRect) {
-            // Limit number of displayed completions if they obscure the highlight
-            const limitCompletions = (iframeRect) => {
-                const thisRect = this.getBoundingClientRect()
-                const iframeTop = getComputedStyle(getIframe()).top
-                thisRect.x -= iframeRect.x
-                thisRect.y -= iframeRect.y
-
-                return messageOwnTab("commandline_frame", "completions_limit_to_reveal", [
-                    thisRect,
-                    cmdlineIsLikelyTopAnchored || iframeTop === "0px",
-                ])
-            }
-
-            limitCompletions(iframeRect)
-                // Resolves to a distance to scroll if hiding completions isn't enough
-                // e.g. if the cmdline input is obscuring the highlight
-                .then(maybeScroll => {
-                    if (maybeScroll) {
-                        const didScroll = this.scrollY(maybeScroll, { block: "center", inline: "center" })
-                        if (didScroll) {
-                            // After scrolling away from iframe, we may be able to show more completions again
-                            // Would it be more sensible to first try to scroll then limit completions?
-                            const iframeRect = getIframeRect()
-                            if (iframeRect) {
-                                limitCompletions(iframeRect)
-                            }
-                        }
-                        // Try moving the iframe itself at this point?
-                        // - direction/distance?
-                        // - position must be reset afterwards
-                        //   - reset on cmdline hide, prev/next completion, cli input?
-                        // else
-                        //     getIframe().style.setProperty("translate", "0 100px", "!important")
-                    }
-                })
-        }
         const focusable = this.queryInRange("a,input,button,details")
         if (focusElement && focusable) focusable.focus()
         setNativeFocus(this.staticRange, true)

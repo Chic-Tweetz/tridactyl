@@ -34,6 +34,7 @@ export class FindCompletionSource extends Completions.CompletionSourceFuse {
     private findArgs = ""
     private pending: Promise<void> = Promise.resolve()
     private selection: Promise<void> = Promise.resolve()
+    protected dynamicCompletionsLimit = true
 
     constructor(_parent?) {
         super(
@@ -57,8 +58,8 @@ export class FindCompletionSource extends Completions.CompletionSourceFuse {
         this.findArgs = argstr.trim()
         this.active = true
         this.options = []
-        this.optionContainer.replaceChildren()
-        this.state = "hidden"
+        // this.optionContainer.replaceChildren()
+        // this.state = "hidden"
         const optionArgs = this.findArgs.split(/(?:^|\s)--(?:\s|$)/, 1)[0]
         if (/(^|\s)(--jump-to|-:)=?$/.test(optionArgs)) return this.cancel()
         const hasJump = /(^|\s)(--jump-to(?:=|\s)|-:(?:\s|$))/.test(optionArgs)
@@ -166,6 +167,17 @@ export class FindCompletionSource extends Completions.CompletionSourceFuse {
     }
 
     private resize() {
+        // I can't see any listeners for this event
         window.dispatchEvent(new Event("tridactyl-refresh-completions"))
+
+        if (this.isHidden()) {
+            this.tabId.then(tabId =>
+                Messaging.messageTab(
+                    tabId,
+                    "commandline_content",
+                    "remove_iframe_translation",
+                ),
+            )
+        }
     }
 }

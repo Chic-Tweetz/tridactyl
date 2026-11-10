@@ -37,7 +37,7 @@ export function parser(keys: keyseq.MinimalKey[]) {
     if (key === "Escape") {
         const exstr = modeState.endCommand
         modeState = undefined
-        return { keys: [], exstr }
+        return { keys: [], isMatch: true, exstr }
     }
 
     const response = keyseq.parse(keys, trie)

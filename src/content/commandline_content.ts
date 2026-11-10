@@ -36,9 +36,11 @@ let iframeWaiters: ((iframe: HTMLIFrameElement, cli: HTMLTextAreaElement) => voi
 
 function resizeIframe() {
     if (cmdline_iframe.inert) return
-    const height =
-        cmdline_iframe.contentWindow.document.body.offsetHeight + "px"
-    cmdline_iframe.setAttribute("style", `height: ${height} !important;`)
+    cmdline_iframe.style.setProperty(
+        "height",
+        cmdline_iframe.contentWindow.document.body.offsetHeight + "px",
+        "important",
+    )
 }
 const resizeObserver = new ResizeObserver(resizeIframe)
 
@@ -354,9 +356,9 @@ export async function showAlternateInput(
     let keys = []
     inp.addEventListener(
         "keydown",
-        e => {
+        guarded(e => {
             e.stopImmediatePropagation()
-            keys.push(keyseq.minimalKeyFromKeyboardEvent(e as keyseq.TrustedKeyboardEvent))
+            keys.push(keyseq.minimalKeyFromKeyboardEvent(e))
             const parsed = keyseq.parse(keys, keytrie)
             if (parsed.isMatch) {
                 e.preventDefault()
@@ -386,7 +388,7 @@ export async function showAlternateInput(
             } else {
                 keys = []
             }
-        },
+        }),
         true,
     )
 
@@ -461,7 +463,7 @@ export function hide() {
 
         cmdline_iframe.classList.add("hidden")
         cmdline_iframe.style.setProperty("display", "none", "important")
-        // cmdline_iframe.setAttribute("style", "height: 0px !important;")
+        remove_iframe_translation()
         customCompletions.hide()
 
         if (contentState.pseudo_mode === "ex")
@@ -510,6 +512,35 @@ export function executeWithoutCommandLine(fn) {
     return result
 }
 
+export function move_to_reveal(rect: DOMRect) {
+    const currentTranslation = (cmdline_iframe.style.translate || "0px 0px").split(" ")
+    const currentX = currentTranslation ? parseFloat(currentTranslation[0]) : 0
+    const currentY = (currentTranslation ? parseFloat(currentTranslation[1]) : 0) || 0 // "0px 0px" abbreviates to "0px" so this ends up being NaN
+    const iframeRect = cmdline_iframe?.getBoundingClientRect?.()
+    if (!iframeRect) return
+    iframeRect.x -= currentX
+    iframeRect.y -= currentY
+
+    if (iframeRect.right < rect.x || iframeRect.x > rect.right || iframeRect.bottom < rect.y || iframeRect.y > rect.bottom) {
+        remove_iframe_translation()
+        return
+    }
+
+    const spaceAbove = iframeRect.y
+    const spaceBelow = window.innerHeight - iframeRect.bottom
+
+    if (spaceAbove > spaceBelow) {
+        cmdline_iframe.style.translate = `0px ${ rect.y - iframeRect.bottom }px`
+    } else {
+        cmdline_iframe.style.translate = `0px ${ rect.bottom - iframeRect.y }px`
+    }
+}
+
+export function remove_iframe_translation() {
+    if (cmdline_iframe)
+        cmdline_iframe.style.translate = "0px 0px"
+}
+
 export {
     get_custom_completion,
     custom_completion_callback,
@@ -518,4 +549,5 @@ export {
 import * as SELF from "@src/content/commandline_content"
 import { acceptExCmd } from "@src/lib/controller"
 import { ExCommand } from "@src/lib/excmd"
+import { guarded } from "@src/lib/keyseq"
 Messaging.addListener("commandline_content", Messaging.attributeCaller(SELF))

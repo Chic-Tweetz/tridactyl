@@ -59,6 +59,7 @@ export abstract class CompletionSource {
     }
     protected prefixes: string[] = []
     protected lastFocused: CompletionOption
+    protected dynamicCompletionsLimit = false
     private _state: OptionState
     private _prevState: OptionState
 
@@ -108,6 +109,10 @@ export abstract class CompletionSource {
         const refresh = this._state !== "hidden" || this.state !== this._prevState
         this._prevState = this._state
         return refresh
+    }
+
+    mayMoveIframe() {
+        return this._state !== "hidden" && this.dynamicCompletionsLimit
     }
 
     prev(inc = 1): Promise<boolean> {
