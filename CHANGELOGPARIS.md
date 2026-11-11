@@ -1,5 +1,14 @@
 # Paris changelog
 
+# Release 2026-11-11
+
+- New features
+    - `:seturl [url] lateinjection true` added as a potential alternative to `:seturl [url] superignore true` for problematic sites ([#5568](https://github.com/tridactyl/tridactyl/issues/5568))
+    - `:find` completions will no longer shrink to reveal obscured results, instead the iframe will be moved up or down ([#5560](https://github.com/tridactyl/tridactyl/issues/5560))
+
+- Bug fixes
+    - `nmode` can be properly exited by pressing escape
+
 # Release 2026-10-24
 
 - New features
