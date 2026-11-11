@@ -112,7 +112,7 @@ const commandline_state = {
 commandline_state.completionsDiv.addEventListener("click", e => {
     const t = e.target as HTMLElement
     if (t.tagName === "TD" && t.textContent) {
-        Messaging.message("excmd_background", "yank", t.textContent)
+        Messaging.message("excmd_background", "yank", t.textContent.trim())
     }
 })
 
