@@ -195,7 +195,7 @@
     --tridactyl-cmplt-fg: var(--tritheme-moon-magenta);
     --tridactyl-cmplt-bg: var(--tritheme-moon-darkblue2);
     --tridactyl-cmplt-font-family: var(--tridactyl-font-family);
-    --tridactyl-cmplt-border-top: 1px solid #0c0c0d;
+    --tridactyl-cmplt-border-top: none;
 
     /* Completions - Excmds */
 
@@ -332,10 +332,6 @@ span.TridactylHint.TridactylJSHint {
 :root #tridactyl-input {
     width: calc(100% - 3em);
     /* padding-left: 0 !important; */
-}
-
-:root #command-line-holder {
-    margin-top: -1px !important;
 }
 
 :root #completions .focused,
