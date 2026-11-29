@@ -1,5 +1,13 @@
 # Paris changelog
 
+# Release 2026-29-11
+
+- New features
+    - `:focusinput` will try to focus different elements when inputs fail to focus
+
+- Bug fixes
+    - `:bindurl` binds will work for pages with 3+ matches (issue ([#5573](https://github.com/tridactyl/tridactyl/issues/5573)) and fix ([#5574](https://github.com/tridactyl/tridactyl/issues/5574)))
+
 # Release 2026-11-11
 
 - New features
