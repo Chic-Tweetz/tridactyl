@@ -241,7 +241,7 @@ function* ParserController() {
                 // to date (March 2018).
                 // https://github.com/tridactyl/tridactyl/issues/311
                 if (shouldEnterInsertMode(currentMode, textEditable)) {
-                    contentState.mode = defaultTextEditableMode as ModeName
+                    contentState.mode = defaultTextEditableMode
                 } else if (shouldExitInsertMode(currentMode, textEditable)) {
                     contentState.mode = "normal"
                 }
@@ -263,7 +263,16 @@ function* ParserController() {
                     response,
                 )
 
-                if (postParseUpdateStateAndShouldSkip(keyevent, response)) continue
+                if (postParseUpdateStateAndShouldSkip(keyevent, response)) {
+                    // Update typed keys for whichkey (contentState.keyseq) on auto mode switch
+                    // avoids a blank whickey popup if pressing "gi" chooses an unfocusable element
+                    // which caused a keyseq of ["<U-i>"] to linger
+                    if (newMode !== currentMode) {
+                        contentState.keyseq = keyEvents
+                        previousKeyEvents = keyEvents
+                    }
+                    continue
+                }
 
                 keyEvents = []
 
