@@ -80,7 +80,7 @@ import { ownWinTriIndex, getTriVersion, getTriVersionName, browserBg, activeTab,
 import * as Container from "@src/lib/containers"
 import state from "@src/state"
 import * as State from "@src/state"
-import { contentState, ModeName } from "@src/content/state_content"
+import { contentState } from "@src/content/state_content"
 import * as UrlUtil from "@src/lib/url_util"
 import * as config from "@src/lib/config"
 import * as aliases from "@src/lib/aliases"
@@ -2752,6 +2752,10 @@ export async function focusinput(nth: number | string) {
     // if a special finder fails
     let fallbackToNumeric = true
 
+    let inputs = []
+    let index = 0
+    let indexIncrement = 1
+
     // nth = "-l" -> use the last used input
     if (nth === "-l" || !nth) {
         inputToFocus = DOM.getLastUsedInput()
@@ -2763,9 +2767,9 @@ export async function focusinput(nth: number | string) {
         }
     } else if (nth === "-n" || nth === "-N") {
         // attempt to find next/previous input
-        const inputs = DOM.getElemsBySelector(INPUTTAGS_selectors, [DOM.isSubstantial]) as HTMLElement[]
+        inputs = DOM.getElemsBySelector(INPUTTAGS_selectors, [DOM.isSubstantial]) as HTMLElement[]
         if (inputs.length) {
-            let index = inputs.indexOf(DOM.getLastUsedInput())
+            index = inputs.indexOf(DOM.getLastUsedInput())
             if (DOM.getLastUsedInput()) {
                 if (nth === "-n") {
                     index++
@@ -2782,26 +2786,67 @@ export async function focusinput(nth: number | string) {
         // attempt to find a password input
         fallbackToNumeric = false
 
-        const inputs = DOM.getElemsBySelector(INPUTPASSWORD_selectors, [DOM.isSubstantial])
-
+        inputs = DOM.getElemsBySelector(INPUTPASSWORD_selectors, [DOM.isSubstantial])
+        // index = 0
         if (inputs.length) {
             inputToFocus = inputs[0] as HTMLElement
         }
     } else if (nth === "-b") {
-        const inputs = DOM.getElemsBySelector(INPUTTAGS_selectors, [DOM.isSubstantial]) as HTMLElement[]
+        inputs = DOM.getElemsBySelector(INPUTTAGS_selectors, [DOM.isSubstantial]) as HTMLElement[]
         inputs.sort(DOM.compareElementArea)
-        inputToFocus = inputs[inputs.length - 1]
+        index = inputs.length - 1
+        inputToFocus = inputs[index]
+        indexIncrement = -1
     }
 
     // either a number (not special) or we failed to find a special input when
     // asked and falling back is acceptable
     if ((!inputToFocus || !inputToFocus.isConnected) && fallbackToNumeric) {
-        const index = isNaN(nth as number) ? 0 : (nth as number)
-        inputToFocus = DOM.getNthElement(INPUTTAGS_selectors, index, [DOM.isSubstantial])
+        // const index = isNaN(nth as number) ? 0 : (nth as number)
+        index = isNaN(nth as number) ? index : (nth as number)
+        inputs = DOM.getElemsBySelector(INPUTTAGS_selectors, [DOM.isSubstantial])
+        inputToFocus = inputs[index]
+        // inputToFocus = DOM.getNthElement(INPUTTAGS_selectors, index, [DOM.isSubstantial])
     }
 
     if (inputToFocus) {
+        // In some cases, we might try to focus an errant element,
+        // for instance <object> are all treated as potential inputs.
+        // If the active element does not change, iterate candidates until focus changes or all candidates fail.
+        let activeElemBefore = DOM.activeElement()
         DOM.focus(inputToFocus)
+        let activeElemAfter = DOM.activeElement()
+
+        // Ideally we'd check if the active element is inputToFocus
+        // but it's possible an element would automatically pass focus to a different one
+        let focusChanged = (activeElemAfter === inputToFocus) ||
+            activeElemBefore !== activeElemAfter
+
+        if (!focusChanged) {
+            if (inputs.length === 0 && nth === "-l" || !nth) {
+                inputs = DOM.getElemsBySelector(INPUTTAGS_selectors, [DOM.isSubstantial]) as HTMLElement[]
+                index = inputs.indexOf(inputToFocus)
+            }
+
+            const startIndex = index
+
+            do {
+                index += indexIncrement
+                index = index.mod(inputs.length)
+                inputToFocus = inputs[index]
+                activeElemBefore = activeElemAfter
+                DOM.focus(inputToFocus)
+                activeElemAfter = DOM.activeElement()
+                focusChanged = (activeElemAfter === inputToFocus) ||
+                    (activeElemBefore !== activeElemAfter)
+            } while (!focusChanged && index !== startIndex)
+        }
+
+        if (!focusChanged) {
+            fillcmdline_tmp(3000, "failed to focus input")
+            return
+        }
+
         if (config.get("gimode") === "nextinput" && contentState.mode !== "input") {
             contentState.mode = "input"
         }
@@ -4132,7 +4177,7 @@ export function mode(mode: string) {
     if (mode === "hint") {
         hint()
     } else {
-        contentState.mode = mode as ModeName
+        contentState.mode = mode
     }
 }
 
