@@ -51,6 +51,12 @@ const removeNull = R.when(
     ),
 )
 
+/** @hidden
+ * More robust `x instanceof Object`, which is false for null-prototype objects
+ * as in those created via `Object.create(null)` as in mergeDeep
+ */
+const isObject = (x: any) => typeof x === "object" && x !== null
+
 /** @hidden */
 const CONFIGNAME = "userconfig"
 const CONFIG_WRITE = "userconfig-write"
@@ -2621,7 +2627,7 @@ export function getURL(url: string, target: string[]) {
                         conf.subconfigs[curKey],
                         target,
                     )
-                    if (acc instanceof Object && curVal instanceof Object)
+                    if (isObject(acc) && isObject(curVal))
                         return mergeDeep(acc, curVal)
                     return curVal
                 }, undefined as any)
