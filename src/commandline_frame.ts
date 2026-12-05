@@ -123,7 +123,20 @@ commandline_state.completionsDiv.addEventListener("click", e => {
 // I've really kludged it all now
 
 // first theming of commandline iframe
+// Avoid a flash of default theme by hiding everything initially
+document.documentElement.style.opacity = "0"
 theme(document.querySelector(":root"))
+.then(() => {
+    document.documentElement.style.removeProperty("opacity")
+
+    // Sometimes the cli would sometimes be off by a fraction of pixel here
+    // Maybe something to do with adding a border?
+    // Anyway, just set the scroll to 0 to fix it.
+    setTimeout(() => {
+        document.documentElement.scrollTop = 0
+        document.documentElement.scrollLeft = 0
+    })
+})
 
 // if we use a popup, we don't want to message the cmdline's tab but whichever tab it's meant to control
 let messageTab = Messaging.messageOwnTab
