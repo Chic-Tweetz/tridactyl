@@ -68,6 +68,7 @@ class HintState {
     readonly outlineHost: Element | null = null
 
     public selectedHints: Hint[] = []
+    public selectedElements: Hint[] = []
     public filter = ""
     public textfilter = [""]
     public hintchars = ""
@@ -153,11 +154,15 @@ class HintState {
         this.cleanUpHints()
 
         if (this.rapid) {
-            this.resolve(this.selectedHints.map(h => h.result))
+            this.resolve({
+                elements: this.selectedElements,
+                result: this.selectedHints.map(h => h.result)
+            })
         } else
-            this.resolve(
-                this.selectedHints[0] ? this.selectedHints[0].result : this.cancelResult,
-            )
+            this.resolve({
+                elements: this.selectedElements,
+                result: this.selectedHints[0] ? this.selectedHints[0].result : this.cancelResult
+            })
     }
 
     // move overlapping hints around
@@ -646,7 +651,7 @@ export function hintPage(
     cancelResult: unknown = "",
     options: any = {},
     // filterMode = "default",
-) {
+): HTMLElement[] | void {
     reset() // Tidy up in case any previous hinting wasn't exited cleanly
     const buildHints: HintBuilder = defaultHintBuilder(options.filterMode || "default")
     const filterHints: HintFilter = defaultHintFilter(options.filterMode || "default")
@@ -658,12 +663,15 @@ export function hintPage(
 
     modeState = new HintState(filterHints, resolve, reject, rapid, cancelResult, filterByText, options)
 
+    const selectedElements = []
+
     if (!rapid) {
         buildHints(hintableElements, hint => {
             const state = modeState
             state.cleanUpHints()
             hint.result = onSelect(hint.aliveTarget, state.modifierKeys)
             state.selectedHints.push(hint)
+            state.selectedElements.push(hint.aliveTarget)
             if (modeState === state) reset()
         })
     } else {
@@ -671,6 +679,7 @@ export function hintPage(
             const state = modeState
             hint.result = onSelect(hint.aliveTarget, state.modifierKeys)
             state.selectedHints.push(hint)
+            state.selectedElements.push(hint.aliveTarget)
             state.textfilter = [""]
             state.filterByText = filterByText
             filterByText ? state.hideFlags() : state.showFlags()
@@ -762,6 +771,8 @@ export function hintPage(
     window.addEventListener("scroll", updateHudOffset)
     window.removeEventListener("resize", repositionDebounced)
     window.addEventListener("resize", repositionDebounced)
+
+    return selectedElements
 }
 
 function updateHudOffset() {

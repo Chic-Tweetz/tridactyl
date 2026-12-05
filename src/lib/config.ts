@@ -485,6 +485,8 @@ export class default_config {
         "?": "fillcmdline find --private -? -r",
         n: "findnext --search-from-view",
         N: "findnext --search-from-view --reverse",
+        q: "macrorecord",
+        "@": "macroplay",
     }
 
     vmaps: Record<string, ExCommand> = {

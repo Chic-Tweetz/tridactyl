@@ -9,6 +9,7 @@ import * as keyseq from "@src/lib/keyseq"
 import * as tri_editor from "@src/lib/editor"
 import { contentState } from "@src/content/state_content"
 // import { canceller } from "@src/content/controller_content"
+import * as macros from "@src/lib/macros"
 
 import * as hud from "@src/content/hud"
 const logger = new Logger("messaging")
@@ -435,13 +436,8 @@ export async function show(hidehover = false, deadline = Date.now() + 5000) {
         }
 
         cmdline_iframe.inert = false
-
-        // cmdline_iframe.setAttribute("popover", "manual")
-        // ;(cmdline_iframe as any).showPopover()
         hud.show(cmdline_iframe)
 
-        cmdline_iframe.classList.remove("hidden")
-        cmdline_iframe.style.removeProperty("display")
         resizeIframe()
         resizeObserver.observe(cmdline_iframe.contentWindow.document.body)
         return true
@@ -468,6 +464,10 @@ export function hide() {
 
         if (contentState.pseudo_mode === "ex")
             contentState.pseudo_mode = ""
+
+        // Macros don't record cmdline functions (ex. namespace)
+        // If a command opens it, we must also close it
+        macros.setFinalCmdlnState(false)
     } catch (e) {
         // Using cmdline_logger here is OK because cmdline_logger won't try to
         // call hide(), thus we avoid the recursion that happens for show() and

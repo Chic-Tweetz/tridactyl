@@ -140,6 +140,10 @@ export function queryAll(selector) {
     return Array.from(elementHost.querySelectorAll(selector))
 }
 
+export function getAllElements() {
+    return Array.from(elementHost.children)
+}
+
 export function popover(pop = true) {
     if (pop && typeof hud.showPopover === "function") {
         hud.setAttribute("popover", "manual")
@@ -172,7 +176,8 @@ export function show(elementOrSelector: Element | string) {
         if (!elementHost.contains(element)) return
     }
 
-    element.style.display = ""
+    if (element.style.display === "none")
+        element.style.removeProperty("display")
     element.removeAttribute("hidden")
 
     if (element.hasAttribute("hudautopopover")) {

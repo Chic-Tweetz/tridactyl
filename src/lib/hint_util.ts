@@ -583,4 +583,30 @@ export class HintConfig implements HintOptions {
             this.openMode === OpenMode.YankText
         )
     }
+
+    /**
+     * Pass an element array, get a hint command that will immediately select those elements.
+     */
+    public asRepeatableExstr(selected: HTMLElement[]) {
+        let exstr = "hint -! "
+
+        const selectors = selected
+            .map(el => DOM.getSelector(el).replaceAll(" ", ""))
+            .join(",")
+
+        if (this.pipeAttribute)
+            exstr += "-pipe " + selectors + " " + this.pipeAttribute
+        else
+            exstr += "-c " + selectors
+
+        if (this.callback)
+            return exstr + " -F " + this.callback
+        else if (this.excmd)
+            return exstr + " -W " + this.excmd
+
+        if (this.openMode !== OpenMode.Default)
+            exstr += " " + this.openMode
+
+        return exstr
+    }
 }

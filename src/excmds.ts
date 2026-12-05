@@ -116,6 +116,7 @@ let ALL_EXCMDS
 // The entry-point script will make sure this has the right set of
 // excmds, so we can use it without futher configuration.
 import * as controller from "@src/lib/controller"
+import * as macros from "@src/lib/macros"
 import {
     EX_CANCELLED,
     ExCommand,
@@ -4385,6 +4386,7 @@ export async function showcmdline(focus = true) {
 /** @hidden */
 //#content
 export function hidecmdline() {
+    macros.setFinalCmdlnState(false)
     CommandLineContent.hide_and_blur()
 }
 
@@ -4440,6 +4442,17 @@ export async function cmdlinepopupfortab(tabid: number, trailspace: boolean, ...
 }
 
 /**
+ * Common arguments for messaging to fill the cmdline.
+ *
+ * Updates a macro's end cmdline state if one is being recorded.
+ */
+//#content_helper
+function fillcmdlineHelper(str: string, trailspace = true, focus = true, wait = false) {
+    macros.setFinalCmdlnState(true, !focus ? "fillcmdline_nofocus" : (trailspace ? "fillcmdline" : "fillcmdline_notrail"), str)
+    return Messaging.messageOwnTab("commandline_frame", "fillcmdline", [str, trailspace, focus, wait])
+}
+
+/**
 * Set the current value of the commandline to string *with* a trailing space.
 *
 * `fillcmdline --wait` will only return after the command line is closed. It can only be invoked in binds to avoid deadlock.
@@ -4455,7 +4468,7 @@ export async function fillcmdline(...strarr: string[]) {
     startBufferingPageKeys()
     await showcmdline(false)
     logger.debug("excmds fillcmdline sending fillcmdline to commandline_frame")
-    return Messaging.messageOwnTab("commandline_frame", "fillcmdline", [str, true /*trailspace*/, true /*focus*/, wait])
+    return fillcmdlineHelper(str, true, true, wait)
 }
 
 /** Set the current value of the commandline to string *without* a trailing space */
@@ -4464,14 +4477,14 @@ export async function fillcmdline_notrail(...strarr: string[]) {
     const str = strarr.join(" ")
     startBufferingPageKeys()
     await showcmdline(false)
-    return Messaging.messageOwnTab("commandline_frame", "fillcmdline", [str, false /*trailspace*/, true /*focus*/])
+    return fillcmdlineHelper(str, false, true)
 }
 
 /** Show and fill the command line without focusing it */
 //#content
 export async function fillcmdline_nofocus(...strarr: string[]) {
     await showcmdline(false)
-    return Messaging.messageOwnTab("commandline_frame", "fillcmdline", [strarr.join(" "), false, false])
+    return fillcmdlineHelper(strarr.join(" "), false, false)
 }
 
 let fillcmdline_tmp_timeout = null
@@ -6407,7 +6420,7 @@ export async function hint(...args: string[]): Promise<any> {
             let rehintables = hintables
 
             async function repeat() {
-                const result = await new Promise((res) => {
+                const result: { elements: HTMLElement[], results: unknown[] } = await new Promise((res) => {
                     hinting.hintPage(
                         rehintables,
                         action,
@@ -6419,10 +6432,10 @@ export async function hint(...args: string[]): Promise<any> {
                     )
                 })
                 return new Promise(res => {
-                    if (result === "") {
+                    if (result.elements.length === 0) {
                         res(false)
                     } else {
-                        results.push(result)
+                        results.push(result.results[0])
                         setTimeout(async () => {
                             rehintables = await hintConfig.hintables()
                             res(true)
@@ -6446,16 +6459,25 @@ export async function hint(...args: string[]): Promise<any> {
             )
         }
     }).then(value => {
+        const hintResult = value as { elements: HTMLElement[], result: unknown }
         // Fix #1374 for all types of yanks: join returned results
         if (hintConfig.isYank) {
-            if (Array.isArray(value)) {
-                yank(value.join("\n"))
+            if (Array.isArray(hintResult.result)) {
+                yank(hintResult.result.join("\n"))
             } else {
-                yank(value as string)
+                yank(hintResult.result as string)
             }
         }
 
-        return value
+        if (macros.isRecording() && hintResult.elements.length > 0) {
+            macros.pushExstr(
+                hintConfig.immediate
+                ? "hint " + args.join(" ")
+                : hintConfig.asRepeatableExstr(hintResult.elements)
+            , true)
+        }
+
+        return hintResult.result
     })
 }
 
@@ -7673,4 +7695,78 @@ export function modeinherit(...args: string[]) {
 //#content
 export function getlocation() {
     return window.location.href
+}
+
+/**
+ * Record a macro to a given register.
+ *
+ * If a macro is already being recorded, `:macrorecord [--endWithCliOpen | -c]` will stop the recording, where `--endWithCliOpen` will let the commandline be opened by the macro.
+ *
+ * If a register is not provided, gobble mode will be entered to await a register as input.
+ *
+ * Macros are stored as a series of excmds, not as keystrokes.
+ *
+ * See [[macroplay]] for running macros.
+ *
+ * By default, the binds `q` and `@` record and play macros respectively.
+ * Press `q [register] [sequence] q` to record,
+ * `@ [register]` to play the macro.
+ *
+ * Macro recording can also be stopped by opening the commandline and running `:macrorecord [--endWithCliOpen]`.
+ *
+ * Macros are not persistent. They will be lost when the browser is closed.
+ */
+//#content
+export function macrorecord(register?: string, ...args: string[]) {
+    if (macros.isPlaying())
+        return
+
+    // When executing a cmd from the cli, an implicit "hidecmdline" is pushed to the maro.
+    // If you want the macro to keep it open, pass this option
+    // `:macrorecord --endWithCliOpen`
+    // just to make sure it's possible
+    const explicitCliOpen = register === "--endWithCliOpen" || register === "-c"
+    if (explicitCliOpen) {
+        register = args[0]
+    }
+
+    if (!macros.isRecording() && !register)
+        return gobble("1", "macrorecord")
+
+    // This is the "intended" way to stop a recording
+    // as it allows simply binding `:macrorecord` to `q`
+    if (!register) {
+        const recordedToRegister = macros.isRecording()
+        macros.recordEnd(explicitCliOpen)
+        fillcmdline_tmp(3000, "#Recorded macro: " + recordedToRegister)
+        return
+    }
+
+    fillcmdline_tmp(3000, "#Recording macro " + register)
+    // If a macro is already being recorded, stop that first
+    macros.recordEnd()
+    return macros.record(register)
+}
+
+/**
+ * Run a series of previously recorded commands from a given macro register.
+ *
+ * If no register is provided, gobble mode will be entered to await a register as input.
+ *
+ * Bound to `@` by default.
+ *
+ * Can take a number to perform a macro multiple times, e.g:
+ * `10@a` executes macro `a` 10 times.
+ *
+ * See [[macrorecord]].
+ */
+//#content
+export function macroplay(register?: string, times?: string) {
+    if (!times && register && !Number.isNaN(Number(register))) {
+        times = register
+        register = null
+    }
+    if (!register) return gobble("1", "macrorun", times)
+    const n = isNaN(Number(times)) ? 1 : Number(times)
+    return macros.play(register, n)
 }

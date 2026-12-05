@@ -57,6 +57,8 @@ class State {
         tabId: number
     } = undefined
 
+    macros: Map<string, string[]> = new Map()
+
     registerStateListeners = registerStateListeners
 }
 

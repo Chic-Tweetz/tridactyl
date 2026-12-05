@@ -1,12 +1,15 @@
 # Paris changelog
 
-# Release 2026-29-11
+# Release 2026-05-12
 
 - New features
+    - `:macrorecord` & `:macroplay` bound to `q` and `@` by default: record macros as a series of excmds. Hinting will be stored as a single immediate `:hint -! ...` command
     - `:focusinput` will try to focus different elements when inputs fail to focus
 
 - Bug fixes
     - `:bindurl` binds will work for pages with 3+ matches (issue ([#5573](https://github.com/tridactyl/tridactyl/issues/5573)) and fix ([#5574](https://github.com/tridactyl/tridactyl/issues/5574)))
+    - the cmdline will no longer flicker from default theme to custom theme on first load (usually only noticeable with `:set noiframe lazy`)
+    - the cmdline will no longer be occasionally offset by ~1px when first opened
 
 # Release 2026-11-11
 

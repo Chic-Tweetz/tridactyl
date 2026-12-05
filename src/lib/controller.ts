@@ -10,6 +10,7 @@ import {
 import { evaluate } from "@src/parsers/exdsl"
 import { parser as exmode_parser } from "@src/parsers/exmode"
 import * as State from "@src/state"
+import { pushExstr as macroPushExstr } from "@src/lib/macros"
 
 const logger = new Logger("controller")
 
@@ -132,8 +133,9 @@ export async function acceptExCmd(
             return func(...commandArgs)
         }
 
-        if (isV2) return await evaluate(exstr, run)
+        macroPushExstr(exstr)
 
+        if (isV2) return await evaluate(exstr, run)
         try {
             return await run(exstr)
         } catch (e) {
