@@ -7766,7 +7766,7 @@ export function macroplay(register?: string, times?: string) {
         times = register
         register = null
     }
-    if (!register) return gobble("1", "macrorun", times)
+    if (!register) return gobble("1", "macroplay", times)
     const n = isNaN(Number(times)) ? 1 : Number(times)
     return macros.play(register, n)
 }
