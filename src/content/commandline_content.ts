@@ -9,7 +9,7 @@ import * as keyseq from "@src/lib/keyseq"
 import * as tri_editor from "@src/lib/editor"
 import { contentState } from "@src/content/state_content"
 // import { canceller } from "@src/content/controller_content"
-import * as macros from "@src/lib/macros"
+import * as macros from "@src/content/macros_content"
 
 import * as hud from "@src/content/hud"
 const logger = new Logger("messaging")

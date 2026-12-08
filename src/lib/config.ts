@@ -1156,6 +1156,7 @@ export class default_config {
         autocmds: "warning",
         profiles: "warning",
         whichkey: "error",
+        macros: "warning",
     }
 
     /**

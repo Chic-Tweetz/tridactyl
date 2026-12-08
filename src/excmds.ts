@@ -116,7 +116,6 @@ let ALL_EXCMDS
 // The entry-point script will make sure this has the right set of
 // excmds, so we can use it without futher configuration.
 import * as controller from "@src/lib/controller"
-import * as macros from "@src/lib/macros"
 import {
     EX_CANCELLED,
     ExCommand,
@@ -129,6 +128,10 @@ import {
 
 //#content_helper
 import { keyMuncher as KEY_MUNCHER, startBufferingPageKeys } from "@src/content/controller_content"
+//#content_helper
+import * as macros_content from "@src/content/macros_content"
+//#background_helper
+import * as macros_background from "@src/background/macros_background"
 
 /**
  * Used to store the types of the parameters for each excmd for
@@ -4386,7 +4389,7 @@ export async function showcmdline(focus = true) {
 /** @hidden */
 //#content
 export function hidecmdline() {
-    macros.setFinalCmdlnState(false)
+    macros_content.setFinalCmdlnState(false)
     CommandLineContent.hide_and_blur()
 }
 
@@ -4448,7 +4451,7 @@ export async function cmdlinepopupfortab(tabid: number, trailspace: boolean, ...
  */
 //#content_helper
 function fillcmdlineHelper(str: string, trailspace = true, focus = true, wait = false) {
-    macros.setFinalCmdlnState(true, !focus ? "fillcmdline_nofocus" : (trailspace ? "fillcmdline" : "fillcmdline_notrail"), str)
+    macros_content.setFinalCmdlnState(true, !focus ? "fillcmdline_nofocus" : (trailspace ? "fillcmdline" : "fillcmdline_notrail"), str)
     return Messaging.messageOwnTab("commandline_frame", "fillcmdline", [str, trailspace, focus, wait])
 }
 
@@ -6469,15 +6472,17 @@ export async function hint(...args: string[]): Promise<any> {
             }
         }
 
-        if (macros.isRecording() && hintResult.elements.length > 0) {
-            macros.pushExstr(
-                hintConfig.immediate
-                ? "hint " + args.join(" ")
-                : hintConfig.asRepeatableExstr(hintResult.elements)
-            , true)
-        }
+        return macros_content.isRecording().then(macroReg => {
+            if (macroReg && hintResult.elements.length > 0) {
+                macros_content.pushExstr(
+                    (hintConfig.immediate || !hintConfig.immediateExstrForMacro)
+                    ? "hint " + args.join(" ")
+                    : hintConfig.asRepeatableExstr(hintResult.elements)
+                , true)
+            }
 
-        return hintResult.result
+            return hintResult.result
+        })
     })
 }
 
@@ -7716,9 +7721,9 @@ export function getlocation() {
  *
  * Macros are not persistent. They will be lost when the browser is closed.
  */
-//#content
-export function macrorecord(register?: string, ...args: string[]) {
-    if (macros.isPlaying())
+//#background
+export async function macrorecord(register?: string, ...args: string[]) {
+    if (macros_background.isPlaying())
         return
 
     // When executing a cmd from the cli, an implicit "hidecmdline" is pushed to the maro.
@@ -7730,22 +7735,22 @@ export function macrorecord(register?: string, ...args: string[]) {
         register = args[0]
     }
 
-    if (!macros.isRecording() && !register)
+    if (!macros_background.isRecording() && !register)
         return gobble("1", "macrorecord")
 
     // This is the "intended" way to stop a recording
     // as it allows simply binding `:macrorecord` to `q`
     if (!register) {
-        const recordedToRegister = macros.isRecording()
-        macros.recordEnd(explicitCliOpen)
+        const recordedToRegister = macros_background.isRecording()
+        macros_background.recordEnd(explicitCliOpen)
         fillcmdline_tmp(3000, "#Recorded macro: " + recordedToRegister)
         return
     }
 
     fillcmdline_tmp(3000, "#Recording macro " + register)
     // If a macro is already being recorded, stop that first
-    macros.recordEnd()
-    return macros.record(register)
+    macros_background.recordEnd()
+    return macros_background.record(register)
 }
 
 /**
@@ -7760,13 +7765,12 @@ export function macrorecord(register?: string, ...args: string[]) {
  *
  * See [[macrorecord]].
  */
-//#content
+//#background
 export function macroplay(register?: string, times?: string) {
     if (!times && register && !Number.isNaN(Number(register))) {
         times = register
         register = null
     }
     if (!register) return gobble("1", "macroplay", times)
-    const n = isNaN(Number(times)) ? 1 : Number(times)
-    return macros.play(register, n)
+    return macros_background.play(register, times)
 }

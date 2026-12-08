@@ -59,6 +59,10 @@ class State {
 
     macros: Map<string, string[]> = new Map()
 
+    macros_recording: string | null = null
+
+    macros_playing: string[] = []
+
     registerStateListeners = registerStateListeners
 }
 

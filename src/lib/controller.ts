@@ -10,7 +10,7 @@ import {
 import { evaluate } from "@src/parsers/exdsl"
 import { parser as exmode_parser } from "@src/parsers/exmode"
 import * as State from "@src/state"
-import { pushExstr as macroPushExstr } from "@src/lib/macros"
+import { pushExstr as macroPushExstr } from "@src/content/macros_content"
 
 const logger = new Logger("controller")
 

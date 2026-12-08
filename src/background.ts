@@ -34,6 +34,7 @@ import * as meta from "@src/background/meta"
 import * as Logging from "@src/lib/logging"
 import * as Proxy from "@src/lib/proxy"
 import { tabsProxy } from "@src/lib/tabs"
+import * as macros_background from "@src/background/macros_background"
 
 // Add various useful modules to the window for debugging
 ;(window as any).tri = Object.assign(Object.create(null), {
@@ -60,6 +61,7 @@ import { tabsProxy } from "@src/lib/tabs"
     perf,
     meta,
     tabs: tabsProxy,
+    macros: macros_background,
 })
 
 import { HintingCmds } from "@src/background/hinting"
@@ -322,6 +324,7 @@ const messages = {
     content_location_background: {
         get: () => (window.tri.contentLocation as URL).href,
     },
+    macros_background
 }
 export type Messages = typeof messages
 

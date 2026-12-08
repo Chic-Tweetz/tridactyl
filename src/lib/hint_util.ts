@@ -55,6 +55,7 @@ export interface HintOptions {
     warnings: string[]
     elemFilter?: string
     includeHUD: boolean | "only"
+    immediateExstrForMacro: boolean
 }
 
 /**
@@ -80,6 +81,7 @@ export class HintConfig implements HintOptions {
     public filterMode: string
     public hintNames: string
     public hintChars: string
+    public immediateExstrForMacro = false
 
     public static parse(args: string[]): HintConfig {
         // Argument parser state
@@ -179,6 +181,9 @@ export class HintConfig implements HintOptions {
                                     break
                                 case "!":
                                     result.immediate = true
+                                    break
+                                case ".":
+                                    result.immediateExstrForMacro = true
                                     break
                                 case "F":
                                     newState = State.ExpectCallback
