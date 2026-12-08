@@ -27,7 +27,7 @@ export function setExCmds(excmds: any) {
     stored_excmds = excmds
 }
 
-export function getExCmds(): Record<string, unknown> | undefined {
+export function getExCmds(): Record<string, object> {
     return stored_excmds
 }
 

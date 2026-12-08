@@ -65,7 +65,7 @@ export async function pushExstr(exstr: string, force = false) {
         !blacklistNamespaces.some(ns => namespc === ns) &&
         !(blacklistExcmdsExact[namespc] || []).some(excmd => func === getExCmds()[namespc][excmd]) &&
         !(blacklistExcmdsStartsWith[namespc] || []).some(exPrefix => func.name.startsWith(exPrefix)) &&
-        !(func === getExCmds()[""].macroplay && args.length === 0) // deny :macroplay, allow :macroplay [reg]
+        !(func === getExCmds()[""]["macroplay"] && args.length === 0) // deny :macroplay, allow :macroplay [reg]
     ) {
         return await messageBg("pushExstr", exstr)
     }
