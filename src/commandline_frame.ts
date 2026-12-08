@@ -267,6 +267,7 @@ function custom_callback(callbackName: string) {
     getActiveCompletionSource()?.custom_callback(callbackName)
 }
 
+const completionSources = new Map<string, CompletionSourceFuse>()
 /** @hidden **/
 export function enableCompletions() {
     if (!commandline_state.activeCompletions) {
@@ -304,7 +305,9 @@ export function enableCompletions() {
         ]
             .map(constructorr => {
                 try {
-                    return new constructorr(commandline_state.completionsDiv)
+                    const src = new constructorr(commandline_state.completionsDiv)
+                    completionSources.set(constructorr.name, src)
+                    return src
                 } catch (e) {}
             })
             .filter(c => c)
@@ -317,6 +320,10 @@ export function enableCompletions() {
         logger.debug(commandline_state.activeCompletions)
 
     }
+}
+
+export function getCompletionSource(name: string) {
+    return completionSources.get(name)
 }
 /* document.addEventListener("DOMContentLoaded", enableCompletions) */
 

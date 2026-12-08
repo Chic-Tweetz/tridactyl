@@ -46,6 +46,8 @@ interface CompletionSourceOptions {
     configKey?: keyof config.default_config["completions"]
 }
 
+type PrefixFunction = (exstr: string) => null | [prefix: string , query: string]
+
 export abstract class CompletionSource {
     options: CompletionOption[]
     node: HTMLElement
@@ -58,6 +60,7 @@ export abstract class CompletionSource {
         return !this.configKey || config.get("completions", this.configKey, "insertcompletion") !== "false"
     }
     protected prefixes: string[] = []
+    protected prefixFuncs: PrefixFunction[] = []
     protected lastFocused: CompletionOption
     protected dynamicCompletionsLimit = false
     private _state: OptionState
@@ -68,8 +71,12 @@ export abstract class CompletionSource {
 
         // Now, for each prefix given as argument, add it to the completionsource's prefix list and also add any alias it has
         prefixes
-            .map(p => p.trim())
+            .map(p => !(typeof p === "function") ? p.trim() : p)
             .forEach(p => {
+                if (typeof p === "function") {
+                    this.prefixFuncs.push(p as PrefixFunction)
+                    return
+                }
                 this.prefixes.push(p)
                 if (commands[p])
                     this.prefixes = this.prefixes.concat(commands[p])
@@ -126,6 +133,9 @@ export abstract class CompletionSource {
 
     /** Update [[node]] to display completions relevant to exstr */
     public abstract filter(exstr: string): Promise<void>
+
+    // I have made one of these for excmds, but i don't feel like going through all completions yet
+    // public abstract optionsFromExstr(exstr: string): Promise<{ options: CompletionOption[], extra: object }>
 
     abstract next(inc?: number): Promise<boolean>
 }
@@ -306,6 +316,12 @@ export abstract class CompletionSourceFuse extends CompletionSource {
                 const query = exstr.replace(prefix, "")
                 return [prefix.trim(), query]
             }
+        }
+        // I thought I'd want this for something, haven't used it yet though...
+        for (const f of this.prefixFuncs) {
+            const result = f(exstr)
+            if (result)
+                return result
         }
         return [undefined, undefined]
     }

@@ -2,6 +2,8 @@ import * as Completions from "@src/completions"
 import * as config from "@src/lib/config"
 import * as Binding from "@src/lib/binding"
 import { formatExProgram } from "@src/lib/excmd"
+import { getCompletionSource } from "@src/commandline_frame"
+import { ExcmdCompletionSource } from "@src/completions/Excmd"
 
 const modeDescriptions = new Map([
     ["normal", "Default mode"],
@@ -156,12 +158,40 @@ export class BindingsCompletionSource extends Completions.CompletionSourceFuse {
             return this.updateChain()
         }
 
+        // Not using getURL because regex patterns don't necessarily match their strings
+        // patterns starting with a ^ for instance
         const bindings = urlPattern
-            ? config.getURL(urlPattern, [configName])
+            ? config.get("subconfigs", urlPattern, configName)
             : config.get(configName as any)
 
         if (bindings === undefined) {
             this.options = []
+            return this.updateChain()
+        }
+
+        // Show excmds if a keyseq has been typed and followed with a space
+        // `:bind [--mode=modename] <keyseq> `
+        if (args.length > 1 && !prefix.startsWith("un")) {
+            const excmdQuery = args.slice(1).join(" ")
+            let results
+            // Might as well use composite completions too
+            if (excmdQuery.startsWith("composite ")) {
+                const compositeCompletions = getCompletionSource("CompositeCompletionSource") as ExcmdCompletionSource | undefined
+                results = await compositeCompletions.optionsFromExstr(excmdQuery)
+            } else {
+                const excmdCompletions = getCompletionSource("ExcmdCompletionSource") as ExcmdCompletionSource | undefined
+                results = await excmdCompletions.optionsFromExstr(excmdQuery)
+            }
+
+            this.options = results.options.map(o => new BindingsCompletionOption(
+                options + args[0] + " " + o.value,
+                {
+                    name: o.value,
+                    value: o.documentation,
+                    mode: "ExCmd",
+                }
+            ))
+
             return this.updateChain()
         }
 

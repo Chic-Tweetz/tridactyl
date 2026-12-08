@@ -57,24 +57,13 @@ export class CompositeCompletionSource extends Completions.CompletionSourceFuse 
         super.setStateFromScore(scoredOpts, false)
     }
 
-    private async updateOptions(exstr = "") {
-        const end_exstr = this.getendexstr(exstr)
-        this.lastExstr = exstr
+    public async optionsFromExstr(exstr: string): Promise<{ options: ExcmdCompletions.ExcmdCompletionOption[] }> {
         const [prefix] = this.splitOnPrefix(exstr)
-
-        // Hide self and stop if prefixes don't match
-        if (prefix) {
-            // Show self if prefix and currently hidden
-            if (this.state === "hidden") {
-                this.state = "normal"
-            }
-        } else {
-            this.state = "hidden"
-            return
-        }
+        if (!prefix) return { options: [] }
+        const end_exstr = this.getendexstr(exstr)
 
         // Add all excmds that start with exstr and that tridactyl has metadata about to completions
-        this.options = this.scoreOptions(
+        const options = this.scoreOptions(
             Object.entries(excmdsFunctions)
                 .filter(([name]) => name.startsWith(end_exstr))
                 .map(
@@ -94,7 +83,7 @@ export class CompositeCompletionSource extends Completions.CompletionSourceFuse 
             const cmd = aliases.expandExstr(alias)
             const fn = excmdsFunctions[cmd]
             if (fn) {
-                this.options.push(
+                options.push(
                     new ExcmdCompletions.ExcmdCompletionOption(
                         alias,
                         `Alias for \`${cmd}\`. ${getDoc(fn)}`,
@@ -102,7 +91,7 @@ export class CompositeCompletionSource extends Completions.CompletionSourceFuse 
                 )
             } else {
                 // This can happen when the alias is a composite command or a command with arguments. We can't display doc because we don't know what parameter the alias takes or what it does.
-                this.options.push(
+                options.push(
                     new ExcmdCompletions.ExcmdCompletionOption(
                         alias,
                         `Alias for \`${cmd}\`.`,
@@ -111,7 +100,27 @@ export class CompositeCompletionSource extends Completions.CompletionSourceFuse 
             }
         }
 
-        this.options.forEach(o => (o.state = "normal"))
+        options.forEach(o => (o.state = "normal"))
+        return { options }
+    }
+
+    private async updateOptions(exstr = "") {
+        this.lastExstr = exstr
+        const [prefix] = this.splitOnPrefix(exstr)
+
+        // Hide self and stop if prefixes don't match
+        if (prefix) {
+            // Show self if prefix and currently hidden
+            if (this.state === "hidden") {
+                this.state = "normal"
+            }
+        } else {
+            this.state = "hidden"
+            return
+        }
+
+        // Add all excmds that start with exstr and that tridactyl has metadata about to completions
+        this.options = (await this.optionsFromExstr(exstr)).options
         return this.updateChain()
     }
 

@@ -2,6 +2,7 @@ import * as Completions from "@src/completions"
 import { excmdsFunctions, getDoc } from "@src/.metadata.generated"
 import * as config from "@src/lib/config"
 import * as aliases from "@src/lib/aliases"
+import { messageOwnTab } from "@src/lib/messaging"
 
 export class ExcmdCompletionOption extends Completions.CompletionOptionHTML implements Completions.CompletionOptionFuse {
     public fuseKeys = []
@@ -57,17 +58,31 @@ export class ExcmdCompletionSource extends Completions.CompletionSourceFuse {
         super.setStateFromScore(scoredOpts, false)
     }
 
-    private async updateOptions(exstr = "") {
-        this.lastExstr = exstr
-        this.node.querySelector(".sectionHeader").textContent = "ex commands"
+    // It seems to me it's better if we can get potential options even if we don't explicitly want them in their normal container
+    // E.g. if I type `:bind q ` I'd prefer to see excmd suggestions over an empty "Bindings" table, see?
+    // This could be more fiddly in other completion sources where a prefix/query is split from exstr
+    public async optionsFromExstr(exstr: string): Promise<{ options: ExcmdCompletionOption[], extra: { header: string }}> {
+        let header = "ex commands"
+        const namespaceEnd = exstr.indexOf(".")
+        let namespaced = []
+
+        if (namespaceEnd > -1) {
+            const namespace = exstr.slice(0, namespaceEnd)
+            const namespacedExstr = exstr.slice(namespaceEnd + 1)
+            namespaced = (await messageOwnTab("controller_content", "getExCmdNames", [namespace]) as string[])
+                .filter(cmd => cmd.startsWith(namespacedExstr))
+                .map(cmd => new ExcmdCompletionOption(namespace + "." + cmd))
+        }
 
         // Add all excmds that start with exstr and that tridactyl has metadata about to completions
-        this.options = this.scoreOptions(
+        let options = this.scoreOptions(
+            namespaced.concat(
             Object.entries(excmdsFunctions)
                 .filter(([name]) => name.startsWith(exstr))
                 .map(
                     ([name, fn]) => new ExcmdCompletionOption(name, getDoc(fn)),
-                ),
+                )
+            ),
         )
 
         // Also narrow down aliases map to possible completions
@@ -84,7 +99,7 @@ export class ExcmdCompletionSource extends Completions.CompletionSourceFuse {
             const fn = excmdsFunctions[cmd]
 
             if (fn) {
-                this.options.push(
+                options.push(
                     new ExcmdCompletionOption(
                         alias,
                         `Alias for \`${cmd}\`. ${getDoc(fn)}`,
@@ -92,14 +107,14 @@ export class ExcmdCompletionSource extends Completions.CompletionSourceFuse {
                 )
             } else {
                 // This can happen when the alias is a composite command or a command with arguments. We can't display doc because we don't know what parameter the alias takes or what it does.
-                this.options.push(
+                options.push(
                     new ExcmdCompletionOption(alias, `Alias for \`${cmd}\`.`),
                 )
             }
         }
 
         // Add partial matched funcs like: 'conf' ~= 'viewconfig'
-        const seen = new Set(this.options.map(o => o.value))
+        const seen = new Set(options.map(o => o.value))
         const partial_options = this.scoreOptions(
             Object.entries(excmdsFunctions)
                 .filter(([name]) => name.includes(exstr) && !seen.has(name))
@@ -107,18 +122,18 @@ export class ExcmdCompletionSource extends Completions.CompletionSourceFuse {
                     ([name, fn]) => new ExcmdCompletionOption(name, getDoc(fn)),
                 ),
         )
-        this.options = this.options.concat(partial_options)
+        options = options.concat(partial_options)
 
         const [command] = exstr.trim().split(/\s+/)
         if (
-            this.options.length === 0 &&
+            options.length === 0 &&
             command &&
             !excmdsFunctions[command] &&
             exaliasesConfig[command] === undefined
         ) {
             const query = exstr.toLowerCase()
-            this.node.querySelector(".sectionHeader").textContent = "ex commands (no matches, falling back to doc search)"
-            this.options = this.scoreOptions(
+            header = "ex commands (no matches, falling back to doc search)"
+            options = this.scoreOptions(
                 Object.entries(excmdsFunctions)
                     .filter(([, fn]) =>
                         getDoc(fn).toLowerCase().includes(query),
@@ -130,7 +145,21 @@ export class ExcmdCompletionSource extends Completions.CompletionSourceFuse {
             )
         }
 
-        this.options.forEach(o => (o.state = "normal"))
+        options.forEach(o => (o.state = "normal"))
+
+        return {
+            options,
+            extra: {
+                header,
+            },
+        }
+    }
+
+    private async updateOptions(exstr = "") {
+        this.lastExstr = exstr
+        const { options, extra: { header } } = await this.optionsFromExstr(exstr)
+        this.node.querySelector(".sectionHeader").textContent = header
+        this.options = options
         return this.updateChain()
     }
 

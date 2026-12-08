@@ -127,6 +127,10 @@ messaging.addListener(
                     : "1"
             return controller.acceptExCmd(exstr, source, exversion)
         },
+        getExCmdNames: (namespace = "") => Object.entries(
+            controller.getExCmds()[namespace] ?? {}
+        ).filter(([_, v]) => typeof v === "function")
+        .map(([k]) => k),
     }),
 )
 messaging.addListener("history_state", () => {
