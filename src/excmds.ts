@@ -6134,6 +6134,7 @@ const KILL_STACK: Element[] = []
  * - e.g. `hint -JF e => {tri.excmds.tabopen("-b",e.href); e.remove()}`.
  * @flag -hud hint only elements within Tridactyl's HUD.
  * @flag -+hud include elements within Tridactyl's HUD.
+ * @flag -. when recording a macro, record hinting as a single immediate exstr, i.e. `:hint -! -c <selected element unique selectors> [other flags]` - if not used, macro playback will wait for hinting to conclude as normal instead.
  *
  * #### Element selection flags
  *

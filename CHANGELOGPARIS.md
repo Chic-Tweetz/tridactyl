@@ -1,5 +1,14 @@
 # Paris changelog
 
+# Release 2026-08-12
+
+- New features
+    - `:bind` and `:bindurl` will display excmd completions after typing a key sequence
+    - `:hint -.` option added to record hinting as a single exstr for a macro. If not used, macro playback will wait for hinting to conclude before continuing
+
+- Bug fixes
+    - Macros largely moved to background so commands can be recorded/played back with different tabs/windows, for instance `:tabclose` or `:tabopen ...` should work
+
 # Release 2026-05-12
 
 - New features
