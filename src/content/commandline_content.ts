@@ -132,6 +132,20 @@ theme(window.document.querySelector(":root"))
 
 let enabled = false
 
+const hudOptions: hud.UIElementOptions =  {
+    mouseable: true,
+    popover: true,
+    startHidden: true,
+    hidingOptions: {
+        hideClasses: [
+            ["hidden"],
+        ],
+        hideStyles: [
+            ["height", "0", true],
+        ],
+    },
+}
+
 /** Initialise the cmdline_iframe eagerly or on demand according to config/noiframe. */
 async function init(onDemand = false) {
     noiframe = await config.getAsync("noiframe")
@@ -146,7 +160,7 @@ async function init(onDemand = false) {
     }
 
     if ((noiframe === "false" || (onDemand && noiframe === "lazy")) && notridactyl !== "true" && !enabled) {
-        hud.addElement(cmdline_iframe, { mouseable: true, popover: true, startHidden: true })
+        hud.addElement(cmdline_iframe, hudOptions)
         enabled = true
 
         // Fix #5050: reinsert iframe after React throws a tantrum
@@ -221,7 +235,7 @@ export async function reactIsCrap() {
     while (true) {
         if (cmdline_iframe.contentWindow == null) {
             makeIframe()
-            hud.addElement(cmdline_iframe, { mouseable: true, popover: true, startHidden: true })
+            hud.addElement(cmdline_iframe, hudOptions)
         }
         await new Promise(resolve => setTimeout(resolve, 500))
     }
@@ -243,7 +257,7 @@ init().catch(() => {
 export function ensureIframeExists() {
     if (enabled && !hud.isConnected(cmdline_iframe)) {
         makeIframe()
-        hud.addElement(cmdline_iframe, { mouseable: true, popover: true, startHidden: true })
+        hud.addElement(cmdline_iframe, hudOptions)
     }
 }
 
@@ -469,8 +483,8 @@ export function hide() {
         cmdline_iframe.inert = true
         resizeObserver.disconnect()
 
-        cmdline_iframe.classList.add("hidden")
-        cmdline_iframe.style.setProperty("display", "none", "important")
+        // cmdline_iframe.classList.add("hidden")
+        // cmdline_iframe.style.setProperty("display", "none", "important")
         remove_iframe_translation()
         customCompletions.hide()
 

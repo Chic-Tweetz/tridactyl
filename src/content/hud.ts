@@ -73,8 +73,9 @@ anything added by addElement would be "dead" and unusable (I THINK)
 // that's so i can call addElement with the original options to reattach them
 // i realise this is an array so elements would be reinserted in the same order
 let uiElements: UIElement[] = []
+const elementsToUIElements = new Map<HTMLElement, UIElement>()
 class UIElement {
-    public proxy?: Element
+    public proxy?: HTMLElement
     constructor(readonly element: Element, readonly options: UIElementOptions) {}
 }
 
@@ -101,7 +102,8 @@ const visiblePopovers: Set<Element> = new Set()
 // const allowNoIframeWorkaround = true // config setting I suppose? Also I've added it as an option for individual elements now
 const autoFail = false // for testing
 
-const elementsToProxies = new Map()
+type HideOptionKeyValue = [key: string, value: string, noReverse?: boolean]
+type HideOptionKey = [key: string, noReverse?: boolean]
 // const hintables: Set<Element> = new Set()
 // on allowNoIframeFallback, consider:
 // cmdline - in its own iframe anyway (so allow!)
@@ -110,7 +112,7 @@ const elementsToProxies = new Map()
 // is there any other UI in tridactyl (by deafult)? don't think so
 // however, I want to make a "hintable" option selector (similar to/enabling a version of that crazy :js tab picker i made)
 // i also like the idea of adding input elements to the page that the page can't see, which i have felt may be uesful on some occasions
-interface UIElementOptions {
+export interface UIElementOptions {
     mouseable?: boolean | "hide",
     hintable?: boolean,
     abortIfNoIframe?: boolean,
@@ -119,6 +121,14 @@ interface UIElementOptions {
     popover?: boolean,
     name?: string,
     startHidden?: boolean,
+    hidingOptions?: {
+        hideClasses?: HideOptionKey[],
+        showClasses?: HideOptionKey[],
+        hideAttributes?: HideOptionKeyValue[],
+        showAttributes?: HideOptionKeyValue[],
+        hideStyles?: HideOptionKeyValue[],
+        showStyles?: HideOptionKeyValue[],
+    },
     afterAttachedCallback?: () => void,
 }
 
@@ -176,19 +186,33 @@ export function show(elementOrSelector: Element | string) {
         if (!elementHost.contains(element)) return
     }
 
-    if (element.style.display === "none")
-        element.style.removeProperty("display")
-    element.removeAttribute("hidden")
+    const uiElem = elementsToUIElements.get(element)
 
-    if (element.hasAttribute("hudautopopover")) {
+    // Added so the commandline can be hidden exclusively by adding the "hidden" class
+    // Because the arc theme's animations break otherwise
+    const hideOptions = uiElem.options.hidingOptions
+    if (hideOptions) {
+        hideOptions.hideAttributes?.forEach(([k, _v,noReverse]) => !noReverse && element.removeAttribute(k))
+        hideOptions.hideClasses?.forEach(([c, noReverse]) => !noReverse && element.classList.remove(c))
+        hideOptions.hideStyles?.forEach(([k, _v, noReverse]) => !noReverse && element.style.removeProperty((k)))
+        hideOptions.showAttributes?.forEach(([k, v]) => element.setAttribte(k, v))
+        hideOptions.showClasses?.forEach(c => element.classList.add(c))
+        hideOptions.showStyles?.forEach(([k, v]) => element.style.setProperty(k, v, "important"))
+    } else {
+        if (element.style.display === "none")
+            element.style.removeProperty("display")
+        element.removeAttribute("hidden")
+        element.classList.remove("hidden")
+    }
+
+    if (uiElem.options.popover) {
         visiblePopovers.add(element)
         popover()
     }
 
-    const proxy = elementsToProxies.get(element)
-    if (proxy) {
-        updateGeometry(element, proxy)
-        elementsToProxies.get(element).style.removeProperty("display")
+    if (uiElem.proxy) {
+        updateGeometry(element, uiElem.proxy)
+        uiElem.proxy.style.removeProperty("display")
     }
 }
 
@@ -202,13 +226,28 @@ export function hide(elementOrSelector: Element | string) {
         if (!elementHost.contains(element)) return
     }
 
-    const proxy = elementsToProxies.get(element)
+    const uiElem = elementsToUIElements.get(element)
+
+    // Added so the commandline can be hidden exclusively by adding the "hidden" class
+    // Because the arc theme's animations break otherwise
+    const hideOptions = uiElem.options.hidingOptions
+    if (hideOptions) {
+        hideOptions.showAttributes?.forEach(([k, _v, noReverse]) => !noReverse && element.removeAttribute(k))
+        hideOptions.showClasses?.forEach(([c, noReverse]) => !noReverse && element.classList.remove(c))
+        hideOptions.showStyles?.forEach(([k, noReverse]) => !noReverse && element.style.removeProperty((k)))
+        hideOptions.hideAttributes?.forEach(([k, v]) => element.setAttribte(k, v))
+        hideOptions.hideClasses?.forEach(c => element.classList.add(c))
+        hideOptions.hideStyles?.forEach(([k, v]) => element.style.setProperty(k, v, "important"))
+    } else {
+        element.style.setProperty("display", "none", "important")
+        element.setAttribute("hidden", true)
+        element.classList.add("hidden")
+    }
+
+    const proxy = elementsToUIElements.get(element)?.proxy
     if (proxy) proxy.style.display = "none"
 
-    element.style.setProperty("display", "none", "important")
-    element.setAttribute("hidden", true)
-
-    if (element.hasAttribute("hudautopopover")) {
+    if (uiElem.options.popover) {
         visiblePopovers.delete(element)
         if (visiblePopovers.size === 0) {
             popover(false)
@@ -237,7 +276,7 @@ export function toggleHidden(elementOrSelector: Element | string) {
 
 // Going to use this on the mode indicator which doesn't always match its proxy
 export function resize(element) {
-    const proxy = elementsToProxies.get(element)
+    const proxy = elementsToUIElements.get(element)?.proxy
     if (proxy)
         updateGeometry(element, proxy)
 }
@@ -259,6 +298,7 @@ export function addElement(element, options: UIElementOptions = {}) {
     // so you'd use someUiElement.hide() instead of HUD.hide(someElement) for instance
     // for now i'm just using this as a way of remembering what's been attached and with what options
     const uiElement = new UIElement(element, options)
+    elementsToUIElements.set(element, uiElement)
     // if the element has been attached before, should I also be removing it/its proxies here
     // I've already forgotten quite why I needed to add the uiElements array
     // But i think it was to do with the document.write protection stuff
@@ -272,7 +312,7 @@ export function addElement(element, options: UIElementOptions = {}) {
 
     // We may be trying to alter the element's HUD properties or something?
     // Currently, we're just sometimes adding the status indicator twice and ending up with two proxies
-    elementsToProxies.get(element)?.remove?.()
+    elementsToUIElements.get(element)?.proxy?.remove?.()
 
     element.setAttribute("hudname", hudName)
 
@@ -584,8 +624,8 @@ function createProxyOverlay(element) {
     const proxy = document.createElement("div")
     proxy.setAttribute("hudname", element.getAttribute("hudname"))
     updateGeometry(element, proxy)
-    elementsToProxies.get(element)?.remove?.()
-    elementsToProxies.set(element, proxy)
+    elementsToUIElements.get(element)?.proxy?.remove()
+    elementsToUIElements.get(element).proxy = proxy
     overlayHost.appendChild(proxy)
     return proxy
 }
@@ -653,23 +693,26 @@ function addMousableElement(element: HTMLElement) {
 
 function addMouselessElement(element: HTMLElement) {
     if (noiframe) element.style.pointerEvents = "none"
-    elementsToProxies.set(element, null)
+    elementsToUIElements.get(element).proxy = undefined
     elementHost.appendChild(element)
 }
 
 export function removeElement(element) {
-    elementsToProxies.get(element)?.remove()
-    elementsToProxies.delete(element)
+    const uiel = elementsToUIElements.get(element)
+    if (uiel) {
+        uiel.proxy?.remove()
+        elementsToUIElements.delete(element)
+    }
 
     // seriously what did i make this array for
     uiElements = uiElements.filter((uiEl) => (uiEl.element !== element))
 
-    // hintables.delete(element)
-    if (element.hasAttribute("hudautopopover")) {
+    if (uiel.options.popover) {
         visiblePopovers.delete(element)
         if (visiblePopovers.size === 0)
             popover(false)
     }
+    // hintables.delete(element)
 
     element.remove()
     if (mouseOverElem === element) {
@@ -692,7 +735,7 @@ function getResizeObserver() {
     if (resizeObserver) return resizeObserver
     resizeObserver = new ResizeObserver((entries) => {
     for (const { target } of entries) {
-            const targetProxy = elementsToProxies.get(target)
+            const targetProxy = elementsToUIElements.get(target as HTMLElement)?.proxy
             if (targetProxy) {
                 updateGeometry(target, targetProxy)
                 if (targetProxy === mouseOverElem && autoUpdateSurrounders) {
@@ -726,7 +769,7 @@ function onresizeDebounced() {
 }
 
 function onresize() {
-    for (const [elem, proxy] of elementsToProxies) {
+    for (const [elem, { proxy }] of elementsToUIElements) {
         if (proxy) {
             updateGeometry(elem, proxy)
             if (proxy === mouseOverElem && autoUpdateSurrounders)
