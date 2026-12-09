@@ -51,12 +51,6 @@ const removeNull = R.when(
     ),
 )
 
-/** @hidden
- * More robust `x instanceof Object`, which is false for null-prototype objects
- * as in those created via `Object.create(null)` as in mergeDeep
- */
-const isObject = (x: any) => typeof x === "object" && x !== null
-
 /** @hidden */
 const CONFIGNAME = "userconfig"
 const CONFIG_WRITE = "userconfig-write"
@@ -74,6 +68,9 @@ let INITIALISATION_ERROR
 export function o(object) {
     return Object.assign(Object.create(null), object)
 }
+
+/** @hidden */
+const isObject = (x: any) => typeof x === "object" && x !== null
 
 /** @hidden */
 // "Import" is a reserved word so this will have to do
@@ -2063,6 +2060,7 @@ Remove-Item '%TEMP%/tridactyl_installnative.ps1'"`,
             ";c": 'hint -F e => { const pos = tri.dom.getAbsoluteCentre(e); tri.excmds.exclaim_quiet("xdotool mousemove --sync " + window.devicePixelRatio * pos.x + " " + window.devicePixelRatio * pos.y + "; xdotool click 3")}',
             ";:": 'hint -F e => { const pos = tri.dom.getAbsoluteCentre(e); tri.excmds.exclaim_quiet("xdotool mousemove --sync " + window.devicePixelRatio * pos.x + " " + window.devicePixelRatio * pos.y)}',
             ";X": 'hint -F e => { const pos = tri.dom.getAbsoluteCentre(e); tri.excmds.exclaim_quiet("xdotool mousemove --sync " + window.devicePixelRatio * pos.x + " " + window.devicePixelRatio * pos.y + "; xdotool keydown ctrl+shift; xdotool click 1; xdotool keyup ctrl+shift")}',
+            ";n": 'hint -F e => { const pos = tri.dom.getAbsoluteCentre(e); tri.excmds.exclaim_quiet("xdotool mousemove --sync " + window.devicePixelRatio * pos.x + " " + window.devicePixelRatio * pos.y + "; xdotool click 3; xdotool key m")}',
         },
     },
 } as unknown as Record<browser.runtime.PlatformOs, default_config>
@@ -2547,7 +2545,12 @@ export function getDeepProperty(obj, target: string[]) {
     } else {
         if (obj === undefined || obj === null) return obj
         if (obj["🕷🕷INHERITS🕷🕷"] !== undefined) {
-            return mergeDeep(get(obj["🕷🕷INHERITS🕷🕷"]), obj)
+            // Key matching uses iteration order when distinct bindings match the same event.
+            return Object.assign(
+                o({}),
+                obj,
+                mergeDeep(get(obj["🕷🕷INHERITS🕷🕷"]), obj),
+            )
         } else {
             return obj
         }
