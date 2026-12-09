@@ -6417,11 +6417,14 @@ export async function hint(...args: string[]): Promise<any> {
 
             resolve(results)
         } else if (hintConfig.rapid === "rehint") {
-		    const results = []
+		    const results = {
+                elements: [],
+                result: [],
+            }
             let rehintables = hintables
 
             async function repeat() {
-                const result: { elements: HTMLElement[], results: unknown[] } = await new Promise((res) => {
+                const result: { elements: HTMLElement[], result: unknown } = await new Promise((res) => {
                     hinting.hintPage(
                         rehintables,
                         action,
@@ -6436,7 +6439,8 @@ export async function hint(...args: string[]): Promise<any> {
                     if (result.elements.length === 0) {
                         res(false)
                     } else {
-                        results.push(result.results[0])
+                        results.result.push(result.result)
+                        results.elements.push(result.elements[0])
                         setTimeout(async () => {
                             rehintables = await hintConfig.hintables()
                             res(true)
@@ -6445,7 +6449,9 @@ export async function hint(...args: string[]): Promise<any> {
                 })
             }
 
-            while (await repeat())
+            while (true) {
+                if (!(await repeat())) break
+            }
             resolve(results)
         } else {
             // Perform hinting
