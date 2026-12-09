@@ -328,7 +328,17 @@ export function getCompletionSource(name: string) {
 /* document.addEventListener("DOMContentLoaded", enableCompletions) */
 
 /** @hidden **/
-const noblur = () => setTimeout(() => commandline_state.clInput.focus(), 0)
+const noblur = () => setTimeout(() => {
+    commandline_state.clInput.focus()
+    if (document.activeElement === document.body) {
+        messageTab("commandline_content", "focusIframe").then(() => {
+            setTimeout(() => {
+                // This fixes the inbox modal preventing CLI focus on app.discord.com
+                commandline_state.clInput.focus()
+            })
+        })
+    }
+}, 0)
 
 /** @hidden **/
 const closeWaiters: (() => void)[] = []

@@ -413,6 +413,16 @@ function editor_function(
     }
 }
 
+/* In some cases page modals/overlays may interfere with CLI focus.
+ * Example: opening the inbox on app.discord.com and trying to use 'o' or ':' etc
+ * Calling focus on the input element itself doesn't work, the iframe also needs to be given focus
+ * for some strange reason... all the stranger considering the iframe is within a HUD iframe...
+ * Anyway, calling this from within the commandline_content "noblur" seems to fix it in that case.
+ */
+export function focusIframe() {
+    cmdline_iframe?.focus()
+}
+
 export async function show(hidehover = false, deadline = Date.now() + 5000) {
     try {
         if (!enabled && !(await init(true))) return false

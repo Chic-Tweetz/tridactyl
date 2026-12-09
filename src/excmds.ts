@@ -4232,7 +4232,7 @@ async function getnexttabs(tabid: number, n?: number) {
     It's difficult to execute this in the background script (`:jsb`, `:run_excmd`, `:autocmd TriStart`, `:source`), but if you do, it will re-execute the last exstr that was executed in the background script. What this may have been is unpredictable and not precisely encouraged.
 
 */
-//#background
+//both
 export async function repeat(n: number | ExProgram = 1, ...exstr: Array<string | ExProgram>) {
     let cmd: ExCommand
     if (isExProgram(n)) {
@@ -4242,7 +4242,7 @@ export async function repeat(n: number | ExProgram = 1, ...exstr: Array<string |
         const count = parseFloat(String(n))
         if (Number.isNaN(count)) throw new Error(`Invalid repeat count: ${n}`)
         n = count
-        cmd = exstr.length ? joinExCommand(exstr) : state.last_ex_str
+        cmd = exstr.length ? joinExCommand(exstr) : await State.getAsync("last_ex_str")
     }
     logger.debug("repeating " + formatExProgram(cmd) + " " + n + " times")
     for (let i = 0; i < n; i++) {
@@ -4450,9 +4450,13 @@ export async function cmdlinepopupfortab(tabid: number, trailspace: boolean, ...
  * Updates a macro's end cmdline state if one is being recorded.
  */
 //#content_helper
-function fillcmdlineHelper(str: string, trailspace = true, focus = true, wait = false) {
+async function fillcmdlineHelper(str: string, trailspace = true, focus = true, wait = false) {
     macros_content.setFinalCmdlnState(true, !focus ? "fillcmdline_nofocus" : (trailspace ? "fillcmdline" : "fillcmdline_notrail"), str)
-    return Messaging.messageOwnTab("commandline_frame", "fillcmdline", [str, trailspace, focus, wait])
+    if (focus) startBufferingPageKeys()
+    await showcmdline(false)
+    const msg = Messaging.messageOwnTab("commandline_frame", "fillcmdline", [str, trailspace, focus, wait])
+    if (focus) msg.then(() => CommandLineContent.focusIframe())
+    return msg
 }
 
 /**
@@ -4467,26 +4471,19 @@ export async function fillcmdline(...strarr: string[]) {
     if (wait && controller.getCurrentExCmdSource() === "commandline") {
         throw new Error("fillcmdline --wait cannot be run from the commandline")
     }
-    const str = strarr.join(" ")
-    startBufferingPageKeys()
-    await showcmdline(false)
     logger.debug("excmds fillcmdline sending fillcmdline to commandline_frame")
-    return fillcmdlineHelper(str, true, true, wait)
+    return fillcmdlineHelper(strarr.join(" "), true, true, wait)
 }
 
 /** Set the current value of the commandline to string *without* a trailing space */
 //#content
 export async function fillcmdline_notrail(...strarr: string[]) {
-    const str = strarr.join(" ")
-    startBufferingPageKeys()
-    await showcmdline(false)
-    return fillcmdlineHelper(str, false, true)
+    return fillcmdlineHelper(strarr.join(" "), false, true)
 }
 
 /** Show and fill the command line without focusing it */
 //#content
 export async function fillcmdline_nofocus(...strarr: string[]) {
-    await showcmdline(false)
     return fillcmdlineHelper(strarr.join(" "), false, false)
 }
 
