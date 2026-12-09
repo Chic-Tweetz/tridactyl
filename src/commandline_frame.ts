@@ -542,6 +542,7 @@ export function refresh_completions(exstr: string) {
 }
 
 function refreshCompletions(exstr: string) {
+    const session = commandSession
     if (!commandline_state.activeCompletions) enableCompletions()
     let mayTranslateIframe = false
     let shouldRefresh = false
@@ -568,13 +569,15 @@ function refreshCompletions(exstr: string) {
         ),
     )
     .then(r => {
-        if (shouldRefresh)
-            messageTab("commandline_content", "resize_iframe")
+        if (session === commandSession) {
+            if (shouldRefresh)
+                messageTab("commandline_content", "resize_iframe")
 
-        if (commandline_state.movable && !mayTranslateIframe)
-            messageTab("commandline_content", "remove_iframe_translation")
+            if (commandline_state.movable && !mayTranslateIframe)
+                messageTab("commandline_content", "remove_iframe_translation")
 
-        commandline_state.movable = mayTranslateIframe
+            commandline_state.movable = mayTranslateIframe
+        }
         return r
     })
 }
