@@ -214,21 +214,23 @@ export class SettingsCompletionSource extends Completions.CompletionSourceFuse {
             return 0
         }
 
+        let slicedQuery
         let matches
         if (vimSugarPrefix) {
-            const slicedQuery = query.slice(vimSugarPrefix.length)
+            slicedQuery = query.slice(vimSugarPrefix.length)
             matches = Object.keys(target).filter(x => (x.toLowerCase().startsWith(slicedQuery) &&
                 (isBoolLike(target, x) ||
                 (typeof target[x] === "object" && !Array.isArray(target[x]))) ||
                 x.toLowerCase().startsWith(query)))
         } else if (vimSugarSuffix) {
-            const slicedQuery = query.slice(0, -vimSugarSuffix.length)
+            slicedQuery = query.slice(0, -vimSugarSuffix.length)
             matches = Object.keys(target)
                 .filter(x => (
                         isBoolLike(target, x) &&
                         x.toLowerCase().startsWith(slicedQuery)
                     ) || (x.toLowerCase().startsWith(query)))
         } else {
+            slicedQuery = query
             matches = Object.keys(target)
                .filter(x => x.toLowerCase().startsWith(query))
         }
@@ -272,14 +274,15 @@ export class SettingsCompletionSource extends Completions.CompletionSourceFuse {
             }
         }
 
-        if (matches.length === 0 && query !== "")
-            matches = Object.keys(target).filter(x => x.includes(query))
+        if (matches.length === 0 && slicedQuery !== "") {
+            matches = Object.keys(target).filter(x => x.includes(slicedQuery))
+        }
 
         const dottedKey = deepQuery.length ? config.pathToDottedKey(deepQuery) + "." : ""
 
         this.options = matches
             .sort(sortFn)
-            .map((setting) => {
+            .map(setting => {
                 const value = target[setting]
                 let trailChar
                 if (typeof value === "object" && !Array.isArray(value)) {
