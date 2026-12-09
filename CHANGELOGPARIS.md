@@ -1,5 +1,14 @@
 # Paris changelog
 
+# Release 2026-09-12
+
+- New features
+    - `:repeat` will repeat excmds executed in private tabs (only in that same tab)
+
+- Bug fixes
+    - `:set [no|inv]...` and `:seturl [no|inv]...` completions will display matches for settings including the query, not just prefixed by it (queries without a VIM prefix already behave this way)
+    - More robust cmdline focusing when the page fights for focus. Opening the inbox overlay on app.discord.com was causing the CLI to not get focus but appears to work now
+
 # Release 2026-08-12
 
 - New features
