@@ -664,11 +664,17 @@ const addStyleSheetToShadow = (() => {
     }
     let allowed
     try {
-        allowed = window.eval(`((shadow, styleSheet) => {
-            if (shadow.adoptedStyleSheets.indexOf(styleSheet) === -1) {
-                shadow.adoptedStyleSheets.push(styleSheet);
+        allowed = (shadow, styleSheet) => {
+            try {
+                return shadow.adoptedStyleSheets.push(styleSheet)
+            } catch {
+                return window.eval(`((shadow, styleSheet) => {
+                    if (shadow.adoptedStyleSheets.indexOf(styleSheet) === -1) {
+                        shadow.adoptedStyleSheets.push(styleSheet);
+                    }
+                })`)(shadow, styleSheet)
             }
-        })`)
+        }
     } catch (e) {
         // window.eval blocked due to CSP
         return backup
@@ -677,7 +683,7 @@ const addStyleSheetToShadow = (() => {
     return (shadowRoot) => {
         try {
             allowed(shadowRoot, shadowStyleSheet)
-        } catch (e) {
+        } catch (_) {
             backup(shadowRoot)
         }
     }
@@ -892,6 +898,7 @@ export function registerEvListenerAction(
     }
 
     switch (event) {
+        case "pointerdown":
         case "click":
         case "mousedown":
         case "mouseup":
@@ -916,35 +923,71 @@ export function registerEvListenerAction(
     }
 }
 
-
-/** Replace the page's addEventListener with a closure containing a reference
- *  to the original addEventListener and [[registerEvListenerAction]]. Do the
- *  same with removeEventListener.
+/**
+ * Wrap page function calls with one or two privileged Tridactyl functions.
+ *
+ * If the before function returns false, the original page function (nor the after function if provided) will not run.
  */
-export function hijackPageListenerFunctions(): void {
+export function hijackPagePrototypeFunction(
+    win = window,
+    objectName: string,
+    funcName: string,
+    beforeOriginalFunc: null | ((that: any, ...args: any[]) => boolean),
+    afterOriginalFunc?: (that: any, ...args: any[]) => void,
+) {
     if (!inContentScript()) {
         return
     }
-    const exportedName = "registerEvListenerAction"
-    exportFunction(registerEvListenerAction, window, { defineAs: exportedName })
 
-    const eval_str = ["addEventListener", "removeEventListener"].reduce(
-        (acc, cur) => `${acc};
-      EventTarget.prototype.${cur} = ((realFunction, register) => {
-         return function (...args) {
-               let result = realFunction.apply(this, args)
-               try {
-                  register(this, ${cur === "addEventListener"}, args[0])
-               } catch (e) {
-                  // Don't let the page know something wrong happened here
-               }
-               return result
-         }
-      })(EventTarget.prototype.${cur}, ${exportedName})`,
-        "",
-    )
+    const unsafeWindow = (win as any).wrappedJSObject
+    const original = unsafeWindow[objectName].prototype[funcName]
 
-    window.eval(eval_str + `;delete ${exportedName}`)
+    // Wrap the original function along with either/both of the provided functions
+    if (beforeOriginalFunc && afterOriginalFunc) {
+        unsafeWindow[objectName].prototype[funcName] = globalThis.cloneInto(function(
+            this: ThisParameterType<typeof original>,
+            ...args: Parameters<typeof original>
+        ) {
+            if (!beforeOriginalFunc(this, ...args))
+                return
+            const result = Reflect.apply(original, this, args)
+            afterOriginalFunc(this, ...args)
+            return result
+        }, unsafeWindow, { cloneFunctions: true })
+    } else if (beforeOriginalFunc) {
+        unsafeWindow[objectName].prototype[funcName] = globalThis.cloneInto(function(
+            this: ThisParameterType<typeof original>,
+            ...args: Parameters<typeof original>
+        ) {
+            if (!beforeOriginalFunc(this, ...args)) return
+            return Reflect.apply(original, this, args)
+        }, unsafeWindow, { cloneFunctions: true })
+    } else if (afterOriginalFunc) {
+        unsafeWindow[objectName].prototype[funcName] = globalThis.cloneInto(function(
+            this: ThisParameterType<typeof original>,
+            ...args: Parameters<typeof original>
+        ) {
+            const result = Reflect.apply(original, this, args)
+            afterOriginalFunc(this, ...args)
+            return result
+        }, unsafeWindow, { cloneFunctions: true })
+    } else {
+        return
+    }
+}
+
+export function hijackPageListenerFunctions(): void {
+    ["add", "remove"].forEach(funcPrefix => hijackPagePrototypeFunction(
+        window,
+        "EventTarget",
+        funcPrefix + "EventListener",
+        null,
+        (that, ...args) => {
+            try {
+                registerEvListenerAction(that, funcPrefix === "add", args[0])
+            } catch {}
+        },
+    ))
 }
 
 const hijackedAttachShadows = new WeakSet()
@@ -954,9 +997,16 @@ export function hijackPageAttachShadow(
 ): void {
     if (!inContentScript()) return
     try {
-        const prototype = win.Element.prototype
-        const attachShadow = win.eval("p => p.attachShadow")(prototype)
-        if (typeof attachShadow !== "function" || hijackedAttachShadows.has(attachShadow)) return
+        const prototype = (win as any).wrappedJSObject.Element.prototype
+        const attachShadow = prototype.attachShadow
+        // try {
+        //     // Not quite sure what this is doing so I'm not confident in replacing it with a non-window.eval
+        //     attachShadow = win.eval("p => p.attachShadow")(prototype)
+        // } catch {
+        //     attachShadow = (win as any).wrappedJSObject.Element.prototype.attachShadow
+        // }
+
+        if (typeof attachShadow !== "function" || hijackedAttachShadows.has(prototype)) return
 
         const observeShadowRoot = (host: HTMLElement) => {
             try {
@@ -966,21 +1016,20 @@ export function hijackPageAttachShadow(
                 if (root) onShadowRoot(root)
             } catch {}
         }
-        const wrapped = win.eval(`(prototype, realFunction, observe, apply) => {
-            const wrapped = function (...args) {
-                const result = apply(realFunction, this, args)
-                try { observe(this) } catch {}
-                return result
-            }
-            prototype.attachShadow = wrapped
-            return wrapped
-        }`)(
-            prototype,
-            attachShadow,
-            exportFunction(observeShadowRoot, win),
-            exportFunction(Reflect.apply, win),
+
+        hijackPagePrototypeFunction(
+            win,
+            "Element",
+            "attachShadow",
+            null,
+            that => {
+                try {
+                    observeShadowRoot(that)
+                } catch {}
+            },
         )
-        hijackedAttachShadows.add(wrapped)
+
+        hijackedAttachShadows.add(prototype)
     } catch (e) {
         logger.warning("Could not hijack attachShadow:", e)
     }
@@ -1054,17 +1103,12 @@ async function setInput(el) {
 
 /** Replaces the page's HTMLElement.prototype.focus with our own, onPageFocus */
 function hijackPageFocusFunction(win = window): void {
-    const exportedName = "onPageFocus"
-    exportFunction(onPageFocus, win, { defineAs: exportedName })
-
-    const eval_str = `HTMLElement.prototype.focus = ((realFocus, ${exportedName}) => {
-        return function (...args) {
-            if (${exportedName}(this, args))
-                return realFocus.apply(this, args)
-        }
-     })(HTMLElement.prototype.focus, ${exportedName})`
-
-    win.eval(eval_str + `;delete ${exportedName}`)
+    hijackPagePrototypeFunction(
+        win,
+        "HTMLElement",
+        "focus",
+        onPageFocus,
+    )
 }
 
 const focusListenerDocs = new WeakSet()
@@ -1359,6 +1403,35 @@ export function activeElement(elem = document.activeElement) {
             return elem
         }
     }
+}
+
+export function elementHasFocus(element: HTMLElement) {
+    let elem = document.activeElement
+    while (elem !== null) {
+        if (elem === element)
+            return true
+        while ((elem as HTMLElement).openOrClosedShadowRoot !== null) {
+            try {
+                elem = (elem as HTMLElement).openOrClosedShadowRoot.activeElement
+                if (elem === element)
+                    return true
+            } catch {
+                // Restricted shadow root, can't access activeElement property
+                return false
+            }
+            if (!elem) return false
+        }
+        if (elem.tagName !== "IFRAME") return false
+        // Search within iframes if they're accessible
+        try {
+            const iframeActiveElem = (elem as HTMLIFrameElement).contentDocument.activeElement
+            if (!iframeActiveElem) return false
+            elem = iframeActiveElem
+        } catch (e) {
+            return false
+        }
+    }
+    return elem === element
 }
 
 export function getElementCentre(el) {

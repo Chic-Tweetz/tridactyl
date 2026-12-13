@@ -28,7 +28,7 @@ import {
 import { CmdlineCmds } from "@src/content/commandline_cmds"
 import { EditorCmds } from "@src/content/editor"
 
-import { getSelection } from "@src/lib/dom"
+import { getSelection, hijackPagePrototypeFunction } from "@src/lib/dom"
 
 import state from "@src/state"
 import { EditorCmds as editor } from "@src/content/editor"
@@ -332,38 +332,24 @@ logger.info("Loaded commandline content?", commandline_content)
 const hijackDocumentDestroyingFunctions = () => {
     const docfns = ["open", "write", "writeln"]
 
-    // Wrap the original functions with a "document_destroyed" event dispatch before they're called
-    window.eval(
-        docfns.reduce(
-            (acc, cur) => `${acc}
-        Document.prototype.${cur} = ((realFn) => {
-            return function (...args) {
-                window.dispatchEvent(new Event("document_destroyed"));
-                return realFn.apply(this, args)
-            }
-        })(Document.prototype.${cur});`,
-            "",
-        ),
-    )
+    docfns.forEach(docfn => {
+        hijackPagePrototypeFunction(
+            window,
+            "Document",
+            docfn,
+            () => {
+                window.dispatchEvent(new Event("document_destroyed"))
+                return true
+            },
+        )
+    })
 
     const documentDestroyedHandler = () => {
-        // Get references to Tridactyl elems so they can be readded after document.close is called
-        // const cmdln = document.querySelector("#cmdline_iframe")
-        // const indicator = document.querySelector(
-        //     ".TridactylStatusIndicator",
-        // )
         hud.salvageElements()
 
         // Re-register listeners and add cmdline & status indicator back
         const restore = () => {
-            // TODO: HUD-ify
-            // Due to our hud iframe being detached, elements die
-            // So, I guess we need to... rescue all attached elements and put them in a new iframe?
-            // hud.attachHud()
             hud.reattachElements()
-
-            // if (cmdln) document.documentElement.appendChild(cmdln)
-            // if (indicator) document.body.appendChild(indicator)
             listen(window)
 
             // All styles are lost so can be reinserted here
@@ -410,14 +396,18 @@ const hijackDocumentDestroyingFunctions = () => {
     window.addEventListener("document_destroyed", documentDestroyedHandler)
 }
 
-try {
-    dom.hijackPageAttachShadow(observeIframeRoot)
-    dom.setupFocusHandler(document, () => refreshStatusIndicator?.())
-    dom.hijackPageListenerFunctions()
-    hijackDocumentDestroyingFunctions()
-} catch (e) {
+const tryHijack = (fn: () => void) => {
+  try {
+    fn()
+  } catch (e) {
     logger.warning("Could not hijack due to CSP:", e)
+  }
 }
+
+tryHijack(() => dom.hijackPageAttachShadow(observeIframeRoot))
+tryHijack(() => dom.setupFocusHandler(document, () => refreshStatusIndicator?.()))
+tryHijack(() => dom.hijackPageListenerFunctions())
+tryHijack(() => hijackDocumentDestroyingFunctions())
 
 if (
     window.location.protocol === "moz-extension:" &&
