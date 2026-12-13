@@ -6151,6 +6151,7 @@ const KILL_STACK: Element[] = []
  * @flag -jj invert current `hintselectorsincludejs` setting
  * @flag -V create hints for invisible elements
  * - By default, elements outside the viewport when calling :hint are not hinted; this includes them anyways.
+ * @flag -O don't create hints for obscured elements, equivalent to using `:set hinthideobscured true`
  * @flag -filter [delim] [elem => boolean] [delim]
  * - filter hintable elements with a JS predicate surrounded by space-separated delimiters, e.g. `hint -filter Ω elem => elem.children.length === 0 Ω`
  *

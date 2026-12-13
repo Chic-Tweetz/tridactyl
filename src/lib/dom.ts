@@ -428,8 +428,10 @@ export function isVisible(thing: Element | Range) {
 
 /** More accurate element visibility checking than isVisible.
  */
-export async function getVisibleElemsBySelector(selector: string | null = "*", filters: ElementFilter[] = [], elements: Element[] = []): Promise<HTMLElement[]> {
-    const hideObscured = config.get("hinthideobscured") === "true"
+export async function getVisibleElemsBySelector(selector: string | null = "*", filters: ElementFilter[] = [], elements: Element[] = [], options? :{ hideObscured?: boolean }): Promise<HTMLElement[]> {
+    const hideObscured = options.hideObscured !== undefined
+        ? options.hideObscured
+        : config.get("hinthideobscured") === "true"
     // Get frames with an accessible ItersectionObserver constructor (including top window)
     const frameWins = [window as any].concat(
         ...getAllDocumentFrames()

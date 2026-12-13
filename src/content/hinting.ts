@@ -1860,6 +1860,7 @@ export async function hintables(
     selectors = DOM.hintSelectors(),
     withjs = false,
     includeInvisible = false,
+    hideObscured = false,
 ) {
     if (withjs) DOM.pruneHintworthyJSElems()
     const jsElems = withjs
@@ -1874,13 +1875,13 @@ export async function hintables(
         : []
 
     const visibleJSElems = withjs && !includeInvisible
-        ? DOM.getVisibleElemsBySelector(null, [], jsElems)
+        ? DOM.getVisibleElemsBySelector(null, [], jsElems, { hideObscured })
         : jsElems
 
     const elems = changeHintablesToLargestChild(
         includeInvisible
             ? DOM.getElemsBySelector(selectors, [])
-            : await DOM.getVisibleElemsBySelector(selectors),
+            : await DOM.getVisibleElemsBySelector(selectors, [], [], { hideObscured }),
         includeInvisible,
     )
     const hintables: Hintables[] = [{ elements: elems }]
@@ -1890,6 +1891,7 @@ export async function hintables(
             elements: changeHintablesToLargestChild(
                 await visibleJSElems,
                 includeInvisible,
+                hideObscured,
             ).filter(el => !elems.includes(el)),
             hintclasses: ["TridactylJSHint"],
         })
@@ -1902,8 +1904,7 @@ export async function hintables(
  * if it is larger than the element in the array.
  * @hidden
  */
-function changeHintablesToLargestChild(elements: Element[], includeInvisible: boolean): Element[] {
-    const hideObscured = config.get("hinthideobscured") === "true"
+function changeHintablesToLargestChild(elements: Element[], includeInvisible: boolean, hideObscured = config.get("hinthideobscured") === "true"): Element[] {
     elements.forEach((element, index) => {
         if (element.childNodes.length === 0) return
         let largestChild: Element

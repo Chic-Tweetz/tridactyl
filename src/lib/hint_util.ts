@@ -56,6 +56,7 @@ export interface HintOptions {
     elemFilter?: string
     includeHUD: boolean | "only"
     immediateExstrForMacro: boolean
+    hideObscured: boolean
 }
 
 /**
@@ -82,6 +83,7 @@ export class HintConfig implements HintOptions {
     public hintNames: string
     public hintChars: string
     public immediateExstrForMacro = false
+    public hideObscured: boolean
 
     public static parse(args: string[]): HintConfig {
         // Argument parser state
@@ -169,6 +171,9 @@ export class HintConfig implements HintOptions {
                                     break
                                 case "V":
                                     result.includeInvisible = true
+                                    break
+                                case "O":
+                                    result.hideObscured = true
                                     break
                                 case "j":
                                     result.jshints = true
@@ -455,6 +460,8 @@ export class HintConfig implements HintOptions {
             result.warnings.push("error parsing options: expected a value")
         }
 
+        result.hideObscured = result.hideObscured || (config.get("hinthideobscured") === "true")
+
         return result
     }
 
@@ -513,6 +520,7 @@ export class HintConfig implements HintOptions {
                     DOM.hintSelectors(),
                     this.jshints,
                     this.includeInvisible,
+                    this.hideObscured,
                 )
                 for (const hintable of hintables) {
                     hintable.elements = hintable.elements.filter(
@@ -548,6 +556,7 @@ export class HintConfig implements HintOptions {
                         this.selectors.join(" "),
                         this.jshints,
                         this.includeInvisible,
+                        this.hideObscured,
                     ),
                 )
             }
