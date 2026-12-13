@@ -16,6 +16,7 @@ import {
     shouldEnterInsertMode,
     shouldExitInsertMode,
 } from "@src/content/controller_content"
+import { getIframe } from "@src/content/commandline_content"
 
 export function afterPageLoad(action: () => void) {
     const run = () =>
@@ -1023,6 +1024,9 @@ export function getLastUsedInput(): HTMLElement {
  *  https://bugzilla.mozilla.org/show_bug.cgi?id=1406825
  * */
 function onPageFocus(elem: HTMLElement): boolean {
+    if (getIframe() && elementHasFocus(getIframe()))
+        return false
+
     try {
         elem = elem.openOrClosedShadowRoot
             ? elem.openOrClosedShadowRoot.activeElement as HTMLElement
