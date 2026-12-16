@@ -110,6 +110,43 @@ export function makeIframe() {
 
             iframeWaiters.forEach(waiter => waiter(cmdline_iframe, cmdline_iframe.contentDocument.querySelector("#tridactyl-input")))
             iframeWaiters = []
+
+            // Not necessarily going to use this at all
+            // but it is interesting because it means we can access the top window from the cmdline frame and vice versa
+            // This just lets the cmdline frame directly call tri[type][command](...args) in the messageOwnTab style
+            const cmdlineTriWindow = (win as any).wrappedJSObject
+            if (cmdlineTriWindow?.tri) {
+                cmdlineTriWindow.tri.commandline_frame.setTopWindowTriAttributeCaller(
+                    exportFunction(
+                        (type: string, command: string, args: any[]) => {
+                            // No need to clone results over, but might be good to wait for promises to resolve
+                            // Must use the inner window's Promise object otherwise this will be Restricted { } and still not wait for the promise
+                            const p = cmdlineTriWindow.Promise.withResolvers()
+                            Promise.resolve(window["tri"][type][command](...args))
+                                .then(() => p.resolve(true))
+                                .catch(() => p.reject(false))
+                            return p.promise
+                        },
+                        cmdlineTriWindow,
+                    )
+                )
+
+                // INTERESTING. Useful?
+                // no not really, you can just use [iframe].contentWindow.wrappedJSObject
+                // window["tri"]["commandline_frame"] = cmdlineTriWindow.tri.commandline_frame
+            }
+            // you know what let's add a fire and forget one too
+            if (cmdlineTriWindow?.tri) {
+                cmdlineTriWindow.tri.commandline_frame.setTopWindowTriAttributeCaller(
+                    exportFunction(
+                        (type: string, command: string, args: any[]) => {
+                            window["tri"][type][command](...args)
+                        },
+                        cmdlineTriWindow,
+                    ),
+                    true,
+                )
+            }
         }
     })
     cmdline_iframe.name = iframeGeneration

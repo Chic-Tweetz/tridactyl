@@ -908,3 +908,28 @@ window["tri"] = Object.assign(window.tri || {}, {
 })
 
 Messaging.messageOwnTab("commandline_frame_ready_to_receive_messages", window.name)
+
+let topWindowTriCaller = null
+let topWindowTriCallerSync = null
+export function setTopWindowTriAttributeCaller(setthis: (type: string, command: string, ...args) => unknown, sync?: boolean) {
+    if (sync)
+        topWindowTriCallerSync = setthis
+    else
+        topWindowTriCaller = setthis
+}
+
+/* eslint-disable @typescript-eslint/no-unsafe-call */
+// Returns a promise which resolves when the function call is complete, but not with the function's return value
+// (because then we'd need to clone the result into this window which isn't really necessary)
+export function topWindowTriCall(type, command, ...args) {
+   return topWindowTriCaller?.(type, command, ...args)
+}
+
+// No return value, doesn't wait for function calls to resolve
+// Naturally then this is best used to call synchronous functions or async functions you don't need to await
+export function topWindowTriCallSync(type, command, ...args) {
+   return topWindowTriCallerSync?.(type, command, ...args)
+}
+/* eslint-enable @typescript-eslint/no-unsafe-call */
+
+window["tri"]["commandline_frame"] = SELF
