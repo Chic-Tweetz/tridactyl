@@ -1,5 +1,12 @@
 # Paris changelog
 
+# Release 2026-16-12
+
+- New features
+    - `:hint -O` to hint as if using `:set hinthideobscured true`
+    - `tri.dom.wrapTextInput` creates a proxy to call editor commands with any given input
+    - Changed page hijackers to use `wrappedJSObject` instead of `window.eval` which can be blocked - things like JS hints work in more places
+
 # Release 2026-09-12
 
 - New features
