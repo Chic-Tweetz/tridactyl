@@ -17,6 +17,8 @@ import {
     shouldExitInsertMode,
 } from "@src/content/controller_content"
 import { getIframe } from "@src/content/commandline_content"
+import { textEditProxy } from "@src/content/editor"
+import * as _EditorCmds from "@src/lib/editor"
 
 export function afterPageLoad(action: () => void) {
     const run = () =>
@@ -98,6 +100,17 @@ export function isTextEditable(element: Element) {
         }
     }
     return false
+}
+
+/*
+ * Returns a proxy wrapping text commands for a given input element.
+ */
+export function wrapTextInput(input: HTMLElement) {
+    if (isTextEditable(input))
+        return textEditProxy(input)
+
+    logger.error("Element is not text editable", input)
+    return null
 }
 
 /**

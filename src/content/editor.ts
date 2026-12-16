@@ -27,4 +27,12 @@ export const EditorCmds = new Proxy(_EditorCmds, {
     },
 })
 
+export function textEditProxy(input: HTMLElement) {
+    return new Proxy(_EditorCmds, {
+        get(_target, property) {
+            return (...args) => _EditorCmds[property](input, ...args)
+        },
+    })
+}
+
 addListener("editorfn_content", attributeCaller(EditorCmds))
