@@ -32,6 +32,7 @@ import { getSelection, hijackPagePrototypeFunction } from "@src/lib/dom"
 
 import state from "@src/state"
 import { EditorCmds as editor } from "@src/content/editor"
+import { refreshGlobalStatusToasts } from "@src/content/toast_content"
 /* tslint:disable:import-spacing */
 
 config.getAsync("superignore").then(async TRI_DISABLE => {
@@ -93,6 +94,7 @@ const metadata = await import("@src/.metadata.generated")
 const { tabTgroup } = await import("@src/lib/tab_groups")
 const completion_providers = await import("@src/completions/providers")
 const hud = await import("@src/content/hud")
+const toast = await import("@src/content/toast_content")
 
 controller.setExCmds({
     "": excmds_content,
@@ -320,6 +322,7 @@ window["tri"] = {
     R,
     updates,
     urlutils,
+    toast,
 }
 
 logger.info("Loaded commandline content?", commandline_content)
@@ -453,6 +456,9 @@ if (
 }
 
 // Really bad status indicator
+// Now including really bad "toasts".
+// Should unify these. The mode indicator can just be a "status" toast.
+// I'm not sure toast is the correct word but that's fine.
 let statusIndicator: HTMLSpanElement
 function mountStatusIndicator() {
     if (statusIndicator.isConnected || config.get("modeindicator") !== "true") return
@@ -461,9 +467,7 @@ function mountStatusIndicator() {
         name: "modeindicator",
         unique: true,
     })
-    // if (statusIndicator.parentNode === document.documentElement) return
-    // if (config.get("modeindicator") === "true")
-    //     document.documentElement.appendChild(statusIndicator)
+    refreshGlobalStatusToasts()
 }
 
 function addStatusIndicator() {
@@ -655,7 +659,10 @@ function addStatusIndicator() {
     )
 
     messaging.addListener("tab_changes", ({ _type, command, _args }) => {
-        if (command === "tab_entered") refreshStatusIndicator()
+        if (command === "tab_entered") {
+            refreshStatusIndicator()
+            refreshGlobalStatusToasts()
+        }
     })
 
     void refreshStatusIndicator()

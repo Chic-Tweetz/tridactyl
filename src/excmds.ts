@@ -166,6 +166,7 @@ import * as hinting from "@src/content/hinting"
 import * as gobbleMode from "@src/parsers/gobblemode"
 import * as nMode from "@src/parsers/nmode"
 import { showWhichKey } from "@src/content/whichkey"
+import * as toast_content from "@src/content/toast_content"
 
 ALL_EXCMDS = {
     "": CTSELF,
@@ -7772,11 +7773,12 @@ export async function macrorecord(register?: string, ...args: string[]) {
     if (!register) {
         const recordedToRegister = macros_background.isRecording()
         macros_background.recordEnd(explicitCliOpen)
-        fillcmdline_tmp(3000, "#Recorded macro: " + recordedToRegister)
+        // fillcmdline_tmp(3000, "#Recorded macro: " + recordedToRegister)
+        toast("Macro recorded: " + recordedToRegister)
         return
     }
 
-    fillcmdline_tmp(3000, "#Recording macro " + register)
+    // fillcmdline_tmp(3000, "#Recording macro " + register)
     // If a macro is already being recorded, stop that first
     macros_background.recordEnd()
     return macros_background.record(register)
@@ -7802,4 +7804,9 @@ export function macroplay(register?: string, times?: string) {
     }
     if (!register) return gobble("1", "macroplay", times)
     return macros_background.play(register, times)
+}
+
+//#content
+export function toast(...args: string[]) {
+    toast_content.log(args.join(" "), 5000)
 }

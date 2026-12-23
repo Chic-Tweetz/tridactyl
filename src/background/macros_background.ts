@@ -3,6 +3,7 @@ import { getExCmds } from "@src/lib/controller"
 import * as messaging from "@src/lib/messaging"
 import { activeTab, activeTabId } from "@src/lib/webext"
 import * as logging from "@src/lib/logging"
+import * as toast from "@src/background/toast_background"
 
 const logger = new logging.Logger("macros")
 
@@ -60,6 +61,8 @@ export function record(register: string) {
     macro_state.recordingToRegister = register
     macro_state.macroFillCmdline = { show: false, cmd: null, args: [] }
     macros.set(register, [])
+
+    toast.setGlobalStatusToast("MacrosToast", "recording @" + register)
 }
 
 export function recordEnd(explicitShowCli = false) {
@@ -74,6 +77,8 @@ export function recordEnd(explicitShowCli = false) {
 
     macro_state.recordingToRegister = null
     macro_state.macroFillCmdline = { show: false, cmd: null, args: [] }
+
+    toast.clearGlobalStatusToast("MacrosToast")
 }
 
 // Set from within relevant excmds

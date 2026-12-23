@@ -144,7 +144,7 @@ function maximiseElement(element) {
 // This should return a UIElement from which you can call its show/hide/whatever members
 // It's just a bit cobbled together atm
 export function query(selector) {
-    return elementHost.querySelector(selector) || elementHost.querySelector(`[hudname=${selector}]`)
+    return elementHost.querySelector(selector) || elementHost.querySelector(`[hudname="${selector}"]`)
 }
 
 export function queryAll(selector) {

@@ -35,6 +35,7 @@ import * as Logging from "@src/lib/logging"
 import * as Proxy from "@src/lib/proxy"
 import { tabsProxy } from "@src/lib/tabs"
 import * as macros_background from "@src/background/macros_background"
+import * as toast_background from "@src/background/toast_background"
 
 // Add various useful modules to the window for debugging
 ;(window as any).tri = Object.assign(Object.create(null), {
@@ -209,6 +210,11 @@ browser.tabs.onActivated.addListener(ev => {
     messaging
         .messageTab(curTab, "excmd_content", "loadaucmds", ["TabEnter"])
         .catch(ignore)
+
+    // I notice that I had set this up to work when windows change but not tabs. Oversight? Presumably.
+    messaging
+        .messageTab(curTab, "tab_changes", "tab_entered", [])
+        .catch(ignore)
 })
 
 // Valid events listed here: https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/webRequest#Events
@@ -324,7 +330,8 @@ const messages = {
     content_location_background: {
         get: () => (window.tri.contentLocation as URL).href,
     },
-    macros_background
+    macros_background,
+    toast_background,
 }
 export type Messages = typeof messages
 

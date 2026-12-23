@@ -107,3 +107,28 @@
         background-color: Highlight !important;
     }
 }
+
+.TridactylToastHost {
+    width: fit-content;
+    bottom: 5%;
+    position: fixed;
+    right: 5px;
+}
+
+.TridactylToast {
+    background: var(--tridactyl-bg);
+    color: var(--tridactyl-fg);
+    border: 1px solid var(--tridactyl-fg);
+    padding: 8px;
+    margin: 5px;
+}
+
+.TridactylToastWarn {
+    background: orange;
+    color: white;
+}
+
+.TridactylToastError {
+    background: red;
+    color: white;
+}

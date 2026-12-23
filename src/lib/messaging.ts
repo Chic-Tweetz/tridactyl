@@ -20,6 +20,7 @@ export type TabMessageType =
     | "stop_buffering_page_keys"
     | "commandline_frame_ready_to_receive_messages"
     | "macros_content"
+    | "toast_content"
 
 export type NonTabMessageType =
     | "browser_action_background"
@@ -31,6 +32,7 @@ export type NonTabMessageType =
     | "performance_background"
     | "js_cache_background"
     | "macros_background"
+    | "toast_background"
 
 export type MessageType = TabMessageType | NonTabMessageType
 
