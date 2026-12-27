@@ -15,8 +15,8 @@
     max-height: 100% !important;
 }
 
+/* Positioned by .TridactylToastHost */
 .TridactylStatusIndicator {
-    position: fixed !important;
     font-family: var(--tridactyl-status-font-family) !important;
     background: var(--tridactyl-status-bg) !important;
     color: var(--tridactyl-status-fg) !important;
@@ -30,9 +30,6 @@
     border-radius: var(--tridactyl-status-border-radius) !important;
     font-size: var(--tridactyl-status-font-size) !important;
     padding: 0.25ex !important;
-    right: 2px !important;
-    bottom: 2px !important;
-    z-index: 2147483646 !important; /* this is one less than the command line so that it is hidden by it */
     line-height: initial !important; /* cleanslate doesn't seem to set this correctly */
     -webkit-user-select: none !important;
     -moz-user-select: none !important;
@@ -69,7 +66,8 @@
 }
 
 @media print {
-    span.TridactylStatusIndicator {
+    span.TridactylStatusIndicator,
+    .TridactylToastHost {
         display: none !important;
     }
 
@@ -110,25 +108,86 @@
 
 .TridactylToastHost {
     width: fit-content;
-    bottom: 5%;
     position: fixed;
-    right: 5px;
+    right: 2px;
+    bottom: 2px;
+    z-index: 2147483646; /* this is one less than the command line so that it is hidden by it */
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+
+    font-family: var(--tridactyl-status-font-family) !important;
+    color: var(--tridactyl-status-fg) !important;
+
+    font-size: var(--tridactyl-status-font-size) !important;
 }
 
+/* Mostly copied from status indicator */
 .TridactylToast {
-    background: var(--tridactyl-bg);
-    color: var(--tridactyl-fg);
-    border: 1px solid var(--tridactyl-fg);
-    padding: 8px;
-    margin: 5px;
+    display: flex;
+    align-items: center;
+    margin-bottom: 2px;
+    border: var(--tridactyl-container-border, var(--tridactyl-status-border));
+    border-radius: var(--tridactyl-status-border-radius);
+    padding: 0.25ex;
+    background: var(--tridactyl-status-bg);
+}
+
+.TridactylToastText {
+    margin: 0 0.5ex;
+    overflow-wrap: anywhere;
+}
+
+.TridactylToastButton {
+    flex: none;
+    display: flex;
+    margin: 0;
+    padding: 0.3em;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    opacity: 0.6;
+    cursor: pointer;
+}
+
+.TridactylToastButton:hover {
+    background: color-mix(in srgb, currentColor 20%, transparent);
+    opacity: 1;
+}
+
+.TridactylToastButton > svg {
+    width: 0.9em;
+    height: 0.9em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+}
+
+/* Mouse over this to hide toasts when there's no mode indicator to do the same */
+.TridactylToastHandle {
+    display: none;
+    width: 24px;
+    height: 8px;
+    border: var(--tridactyl-status-border);
+    border-radius: var(--tridactyl-status-border-radius);
+    background: var(--tridactyl-status-bg);
+}
+
+.TridactylToast ~ .TridactylToastHandle {
+    display: block;
+}
+
+.TridactylStatusIndicator:not(.TridactylInvisible) ~ .TridactylToastHandle {
+    display: none;
 }
 
 .TridactylToastWarn {
-    background: orange;
+    background: rgb(214, 108, 9);
     color: white;
 }
 
 .TridactylToastError {
-    background: red;
+    background: rgb(240, 19, 4);
     color: white;
 }

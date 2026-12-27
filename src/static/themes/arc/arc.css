@@ -258,11 +258,14 @@
  * Mode indicator                                                 *
  * ============================================================== */
 
+:root .TridactylToastHost {
+    right: 14px;
+    bottom: 14px;
+}
+
 :root .TridactylStatusIndicator {
     display: inline-flex !important;
     align-items: center !important;
-    right: 14px !important;
-    bottom: 14px !important;
     padding: 4px 10px !important;
     font-family: var(--arc-font) !important;
     font-size: 11px !important;

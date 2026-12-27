@@ -109,6 +109,7 @@ export async function acceptExCmd(
                     func !== stored_excmds[""].fillcmdline_tmp &&
                     func !== stored_excmds[""].fillcmdline_nofocus &&
                     func !== stored_excmds[""].updatecheck &&
+                    func !== stored_excmds[""].toast &&
                     !/(^|[\s;|])--?private(?=$|[\s;|])/.test(exstr)
                 )
                     lastExUpdate = State.getAsync("last_ex_str")

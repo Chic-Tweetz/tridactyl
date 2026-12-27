@@ -139,6 +139,11 @@ span.TridactylStatusIndicator.TridactylModenormal:before {
         no-repeat left center;
 }
 
+/* Keep toasts above the full-width mode indicator */
+:root .TridactylToastHost {
+    bottom: 26px;
+}
+
 span.TridactylStatusIndicator {
     position: fixed !important;
     border-top: solid white 1px;

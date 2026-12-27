@@ -119,9 +119,11 @@
     color-scheme: only light; /* Prevent Firefox from adding a white background on dark-mode sites */
 }
 
+:root .TridactylToastHost {
+    bottom: 10px;
+    right: 10px;
+}
+
 :root .TridactylStatusIndicator {
-    position: fixed !important;
-    bottom: 10px !important;
-    right: 10px !important;
     padding: 5px !important;
 }

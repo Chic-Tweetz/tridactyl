@@ -107,9 +107,11 @@
     box-shadow: rgba(0, 0, 0, 0.5) 0px 0px 15px !important;
 }
 
+:root .TridactylToastHost {
+    bottom: 0;
+}
+
 :root .TridactylStatusIndicator {
-    position: fixed !important;
-    bottom: 0 !important;
     font-weight: 200 !important;
     padding: 0.8ex !important;
 }

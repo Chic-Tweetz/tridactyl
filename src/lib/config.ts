@@ -2021,6 +2021,8 @@ export class default_config {
      * May allow problematic websites to load. If not, [[superignore]] can disable Tridactyl entirely.
      */
     lateinjection: "true" | "false" = "false"
+
+    printerrorsin: "cmdline" | "toast" = "toast"
 }
 
 /* eslint-disable @typescript-eslint/no-unnecessary-type-assertion */

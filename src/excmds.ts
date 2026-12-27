@@ -7806,7 +7806,48 @@ export function macroplay(register?: string, times?: string) {
     return macros_background.play(register, times)
 }
 
+/**
+ * Display a message on the screen (not in the cmdline).
+ *
+ * Messages disappear after a while, except for status messages (-s and -g), which stay until they're cleared or dismissed.
+ *
+ * @flag -e display an error message
+ * @flag -w display a warning message
+ * @flag -s [id] update or clear a status message with a given ID. Provide no further text to clear a status
+ * @flag -g [id] update or clear a status message for all tabs
+ * @flag -t [duration] how long a (non-status) message should be displayed in ms. Default 5000, 0 is indefinite until overwritten)
+ */
 //#content
 export function toast(...args: string[]) {
-    toast_content.log(args.join(" "), 5000)
+    const words = args.join(" ").split(" ")
+    let cmd: (text: string, timeout?: number) => unknown = toast_content.log
+    let timeout = 5000
+
+    const opts = {
+        e: () => cmd = toast_content.error,
+        w: () => cmd = toast_content.warn,
+        s: () => {
+            const id = words.shift()
+            cmd = text => text
+                ? toast_content.status(text, id)
+                : toast_content.clearByQuery("#" + id)
+        },
+        g: () => {
+            const id = words.shift()
+            cmd = text => text
+                ? Messaging.message("toast_background", "setGlobalStatusToast", id, text)
+                : Messaging.message("toast_background", "clearGlobalStatusToast", id)
+        },
+        t: () => timeout = parseInt(words.shift(), 10),
+    }
+
+    while (words[0]?.startsWith("-")) {
+        const word = words.shift()
+        if (word === "--") break
+            for (const ch of word.slice(1)) {
+            if (opts[ch]) opts[ch]()
+            else return toast_content.error("Unknown flag: -" + ch)
+        }
+    }
+    return cmd(words.join(" "), timeout)
 }

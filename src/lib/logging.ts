@@ -13,6 +13,34 @@ LevelToNum.set("debug", 4)
 
 Config.addChangeListener("logging", () => Logger.levelsOutdated = true)
 
+const fillcmdline_nofocus = (message: string[]) => browser.runtime.sendMessage({
+    type: "controller_background",
+    command: "acceptExCmd",
+    args: [
+        "fillcmdline_nofocus # " + message.join(" "),
+    ],
+})
+
+const toast_error = (message: string[]) => browser.runtime.sendMessage({
+    type: "controller_background",
+    command: "acceptExCmd",
+    args: [
+        "toast -e -- " + message.join(" "),
+    ],
+})
+
+let printError = async (message: string[]) => {
+    printError = await Config.getAsync("printerrorsin") === "cmdline"
+        ? fillcmdline_nofocus
+        : toast_error
+    return printError(message)
+}
+
+Config.addChangeListener("printerrorsin", (_, neww) => printError = neww === "cmdline"
+    ? fillcmdline_nofocus
+    : toast_error
+)
+
 export class Logger {
     public static levelsOutdated = true
     private static modulesToLevels = new Map<string, Config.LoggingLevel>()
@@ -42,15 +70,9 @@ export class Logger {
                 case "error":
                     // TODO: replicate this for other levels, don't steal focus
                     // work out how to import messaging/webext without breaking everything
-                    return async (...message) => {
+                    return (...message) => {
                         console.error(...message)
-                        return browser.runtime.sendMessage({
-                            type: "controller_background",
-                            command: "acceptExCmd",
-                            args: [
-                                "fillcmdline_nofocus # " + message.join(" "),
-                            ],
-                        })
+                        return printError(message)
                     }
                 case "warning":
                     return console.warn

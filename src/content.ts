@@ -32,7 +32,6 @@ import { getSelection, hijackPagePrototypeFunction } from "@src/lib/dom"
 
 import state from "@src/state"
 import { EditorCmds as editor } from "@src/content/editor"
-import { refreshGlobalStatusToasts } from "@src/content/toast_content"
 /* tslint:disable:import-spacing */
 
 config.getAsync("superignore").then(async TRI_DISABLE => {
@@ -456,18 +455,11 @@ if (
 }
 
 // Really bad status indicator
-// Now including really bad "toasts".
-// Should unify these. The mode indicator can just be a "status" toast.
-// I'm not sure toast is the correct word but that's fine.
+// Displayed at the bottom of the toasts, see toast_content.ts
 let statusIndicator: HTMLSpanElement
 function mountStatusIndicator() {
-    if (statusIndicator.isConnected || config.get("modeindicator") !== "true") return
-    hud.addElement(statusIndicator, {
-        mouseable: "hide",
-        name: "modeindicator",
-        unique: true,
-    })
-    refreshGlobalStatusToasts()
+    if (config.get("modeindicator") !== "true") return
+    toast.attachIndicator(statusIndicator)
 }
 
 function addStatusIndicator() {
@@ -539,25 +531,25 @@ function addStatusIndicator() {
             })
     }
 
-    // This listener makes the modeindicator disappear when the mouse goes over it
-    statusIndicator.addEventListener("mouseenter", () => {
-        const target = statusIndicator
-        const rect = target.getBoundingClientRect()
-        target.classList.add("TridactylInvisible")
-        const onMouseOut = (ev: MouseEvent) => {
-            // If the mouse event happened out of the mode indicator boundaries
-            if (
-                ev.clientX < rect.x ||
-                ev.clientX > rect.x + rect.width ||
-                ev.clientY < rect.y ||
-                ev.clientY > rect.y + rect.height
-            ) {
-                target.classList.remove("TridactylInvisible")
-                window.removeEventListener("mousemove", onMouseOut)
-            }
-        }
-        window.addEventListener("mousemove", onMouseOut)
-    })
+    // // This listener makes the modeindicator disappear when the mouse goes over it
+    // statusIndicator.addEventListener("mouseenter", () => {
+    //     const target = statusIndicator
+    //     const rect = target.getBoundingClientRect()
+    //     target.classList.add("TridactylInvisi ble")
+    //     const onMouseOut = (ev: MouseEvent) => {
+    //         // If the mouse event happened out of the mode indicator boundaries
+    //         if (
+    //             ev.clientX < rect.x ||
+    //             ev.clientX > rect.x + rect.width ||
+    //             ev.clientY < rect.y ||
+    //             ev.clientY > rect.y + rect.height
+    //         ) {
+    //             target.classList.remove("TridactylInvisible")
+    //             window.removeEventListener("mousemove", onMouseOut)
+    //         }
+    //     }
+    //     window.addEventListener("mousemove", onMouseOut)
+    // })
 
     statusIndicatorText.textContent = contentState.mode || "normal"
     dom.afterPageLoad(() => {
@@ -569,15 +561,6 @@ function addStatusIndicator() {
     let tabGroup: string | null = null
     let tabGroupText = ""
     let lastModeClass = "TridactylMode" + (contentState.mode || "normal")
-
-    tabTgroup().then(group => {
-        tabGroup = group
-        if (group) {
-            tabGroup = group
-            tabGroupText = " | " + group
-            statusIndicator.textContent = statusIndicator.textContent + tabGroupText
-        }
-    })
 
     async function updateStatusIndicator(_property, _oldMode, _oldValue, _newValue) {
         let mode: string
@@ -661,7 +644,6 @@ function addStatusIndicator() {
     messaging.addListener("tab_changes", ({ _type, command, _args }) => {
         if (command === "tab_entered") {
             refreshStatusIndicator()
-            refreshGlobalStatusToasts()
         }
     })
 
@@ -677,7 +659,12 @@ config.getAsync("modeindicator").then(mode => {
 })
 config.addChangeListener("modeindicator", (_, newValue) => {
     if (newValue === "true") addStatusIndicator()
-    else statusIndicator?.remove()
+    else toast.detachIndicator()
+})
+
+dom.afterPageLoad(() => void toast.refreshGlobalStatusToasts())
+messaging.addListener("tab_changes", ({ command }) => {
+    if (command === "tab_entered") void toast.refreshGlobalStatusToasts()
 })
 
 let leaveGithubAlone = false // don't wait for the config before adding the listener
