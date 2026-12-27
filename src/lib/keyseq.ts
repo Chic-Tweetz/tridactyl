@@ -518,7 +518,7 @@ function parseTrieWalk(trie: KeyTrieNode, keyseq: MinimalKey[]) {
         let next = cursor.get(key)
 
         // Try repeats in case of "sticky repeat" binds (don't think anything else minds about repeats vs non-repeats)
-        if (key.repeat && next === undefined) {
+        if (minKey.repeat && next === undefined) {
             key = removeFlagsFromEncodedKeystr(key, "repeat")
             next = cursor.get(key)
         }
