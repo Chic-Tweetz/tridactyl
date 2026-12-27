@@ -171,6 +171,7 @@ let enabled = false
 
 const hudOptions: hud.UIElementOptions =  {
     mouseable: true,
+    layer: "cmdline",
     popover: true,
     startHidden: true,
     hidingOptions: {

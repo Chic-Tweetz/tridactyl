@@ -3,12 +3,9 @@
  * When possible, also keep it in an iframe so we can be happy that nothing sensitive leaks to the page.
  *
  * Because they're added to a fullscreen iframe, we can't use mouse events directly because it'd block the page.
- * Instead, when UI elements are "mouseable", we add "proxy" elements over the top of them, outside of the iframe.
- * Mouse over proxy -> enable mouse for iframe + mouseable element
- * The proxy mouse events are disabled and four new elements surround it. Mousing over them returns all back to normal.
- * For the mode indicator, mousing over hides the element instead. Similar process though.
+ * See hud_mouse.ts for how that's dealt with.
  *
- * Tridactyl UI includes: cmdline, status indicator, hint flags
+ * Tridactyl UI includes: cmdline, toasts (which include the mode indicator), whichkey, hint flags
  * also previously :find highlights but they now use the highlight API
  *
  * I also want to make it simple to inject any old element.
@@ -20,47 +17,13 @@
 import * as styling from "@src/content/styling"
 import * as hinting from "@src/content/hinting"
 import * as config from "@src/lib/config"
+import * as mouse from "@src/content/hud_mouse"
 
 /* TODO:
 
-- we could make a HUD element class that we could return when attaching them
-because currently i'm passing elements to some exported functions
-
-somethin like
-
-class HUDElement {
-    element,
-    proxy?,
-
-    resize() // for proxies
-    remove()
-    show()
-    hide()
-    popover()
-
-    moveToTop()
-    moveToBack()
-    moveAfter(other)
-    moveBefore(other)
-}
-
-- on that note of moving elements in a stack
-might be nice to deliberately keep track of layers
+- might be nice to deliberately keep track of layers
 and perhaps make them groupable
-
-so stuff like the status indicator/whichkey could be in a less important group
-then the commandline could just always be ahead of them when it is shown
-
-
-class HUDElement {
-    element: Element
-    mouseProxy?: Element
-
-    resize() {
-        if (this.mouseProxy)
-            updateGeometry(this.element, this.mouseProxy)
-    }
-}
+(mouse proxies have layers now, see hud_mouse.ts, but elements still use z-index)
 
 i've added "salvage" functions for if document.write et al are called
 i wonder if we could have another mechanism for handling a lost hud iframe
@@ -69,24 +32,20 @@ anything added by addElement would be "dead" and unusable (I THINK)
 
 */
 
-// Perhaps what i'd want is to map elements to their options/proxies?
-// that's so i can call addElement with the original options to reattach them
-// i realise this is an array so elements would be reinserted in the same order
-let uiElements: UIElement[] = []
-const elementsToUIElements = new Map<HTMLElement, UIElement>()
-class UIElement {
-    public proxy?: HTMLElement
-    constructor(readonly element: Element, readonly options: UIElementOptions) {}
-}
+const hudElements = new Map<Element, HUDElement>()
 
 let noiframe = false
-let initQueue: ([Element, UIElementOptions])[] = []
+let initQueue: HUDElement[] = []
 let hudIframe = null
 
 const elementHost = document.createElement("div")
 maximiseElement(elementHost)
+elementHost.style.pointerEvents = "none" // Mouseable elements override this
 
-const overlayHost = makeHudProxiesOverlay()
+mouse.onIframeInteractive(interactive => {
+    if (hudIframe) hudIframe.style.pointerEvents = interactive ? "all" : "none"
+})
+
 const hud = document.createElement("div")
 
 // open shadow on tridactyl pages, mainly so the cmdline iframe can be accessed in e2e testing
@@ -121,6 +80,7 @@ export interface UIElementOptions {
     popover?: boolean,
     name?: string, // identifier, currently just added as a "hudname" attribute on the element
     unique?: boolean, // replace any existing element with the same name
+    layer?: mouse.Layer,
     startHidden?: boolean,
     hidingOptions?: {
         hideClasses?: HideOptionKey[],
@@ -141,8 +101,6 @@ function maximiseElement(element) {
     element.style.setProperty("height", "100%", "important")
 }
 
-// This should return a UIElement from which you can call its show/hide/whatever members
-// It's just a bit cobbled together atm
 export function query(selector) {
     return elementHost.querySelector(selector) || elementHost.querySelector(`[hudname="${selector}"]`)
 }
@@ -167,93 +125,179 @@ export function popover(pop = true) {
 export function isConnected(elementOrSelector: Element | string) {
     if (typeof elementOrSelector === "string") {
         return query(elementOrSelector) ||
-            initQueue.find(([queuedEl]) =>
-                queuedEl.matches(elementOrSelector) ||
-                queuedEl.matches(`[hudname=${elementOrSelector}]`)
+            initQueue.find(({ element }) =>
+                element.matches(elementOrSelector) ||
+                element.matches(`[hudname=${elementOrSelector}]`)
             )
     }
 
     return elementOrSelector.isConnected ||
-        initQueue.find(([queuedEl]) => elementOrSelector === queuedEl)
+        initQueue.find(({ element }) => elementOrSelector === element)
 }
 
+/** An element attached (or waiting to be attached) to the HUD. Returned by addElement. */
+export class HUDElement {
+    private visible: boolean
+    private region?: mouse.MouseRegion
+    private childRegions = new Set<mouse.MouseRegion>()
+
+    constructor(readonly element: HTMLElement, readonly options: UIElementOptions) {
+        this.visible = !options.startHidden
+    }
+
+    get attached() {
+        return elementHost.contains(this.element)
+    }
+
+    get hidden() {
+        return !this.visible
+    }
+
+    show() {
+        this.visible = true
+        if (!this.attached) return
+
+        const { element, options } = this
+        // Added so the commandline can be hidden exclusively by adding the "hidden" class
+        // Because the arc theme's animations break otherwise
+        const hideOptions = options.hidingOptions
+        if (hideOptions) {
+            hideOptions.hideAttributes?.forEach(([k, _v, noReverse]) => !noReverse && element.removeAttribute(k))
+            hideOptions.hideClasses?.forEach(([c, noReverse]) => !noReverse && element.classList.remove(c))
+            hideOptions.hideStyles?.forEach(([k, _v, noReverse]) => !noReverse && element.style.removeProperty(k))
+            hideOptions.showAttributes?.forEach(([k, v]) => element.setAttribute(k, v))
+            hideOptions.showClasses?.forEach(([c]) => element.classList.add(c))
+            hideOptions.showStyles?.forEach(([k, v]) => element.style.setProperty(k, v, "important"))
+        } else {
+            if (element.style.display === "none")
+                element.style.removeProperty("display")
+            element.removeAttribute("hidden")
+            element.classList.remove("hidden")
+        }
+
+        if (options.popover) {
+            visiblePopovers.add(element)
+            popover()
+        }
+
+        this.region?.setEnabled(true)
+    }
+
+    hide() {
+        this.visible = false
+        if (!this.attached) return
+
+        const { element, options } = this
+        const hideOptions = options.hidingOptions
+        if (hideOptions) {
+            hideOptions.showAttributes?.forEach(([k, _v, noReverse]) => !noReverse && element.removeAttribute(k))
+            hideOptions.showClasses?.forEach(([c, noReverse]) => !noReverse && element.classList.remove(c))
+            hideOptions.showStyles?.forEach(([k, _v, noReverse]) => !noReverse && element.style.removeProperty(k))
+            hideOptions.hideAttributes?.forEach(([k, v]) => element.setAttribute(k, v))
+            hideOptions.hideClasses?.forEach(([c]) => element.classList.add(c))
+            hideOptions.hideStyles?.forEach(([k, v]) => element.style.setProperty(k, v, "important"))
+        } else {
+            element.style.setProperty("display", "none", "important")
+            element.setAttribute("hidden", "true")
+            element.classList.add("hidden")
+        }
+
+        this.region?.setEnabled(false)
+        this.removePopover()
+    }
+
+    /** Remove from the HUD, or from the queue if it's still waiting to be attached */
+    remove() {
+        initQueue = initQueue.filter(queued => queued !== this)
+        salvagedQueue = salvagedQueue.filter(queued => queued !== this)
+        this.removeRegions()
+        this.removePopover()
+        if (hudElements.get(this.element) === this) hudElements.delete(this.element)
+        this.element.remove()
+    }
+
+    /** Give part of this element its own mouse behaviour. Remove the region when that part is removed. */
+    addMouseRegion(child: HTMLElement, behaviour: mouse.MouseBehaviour) {
+        const region = new mouse.MouseRegion(child, behaviour, this.options.layer, this.options.name)
+        this.childRegions.add(region)
+        mouse.observe(this.element)
+        return region
+    }
+
+    /** Used by addElement once the HUD is ready */
+    attach() {
+        const { element, options } = this
+        if (noiframe && options.abortIfNoIframe && config.get("hudnoiframe") !== "true") return
+
+        if (options.name && options.unique) {
+            queryAll(`[hudname="${options.name}"]`)
+                .filter(existing => existing !== element)
+                .forEach(removeElement)
+        }
+
+        if (!hud.isConnected) document.documentElement.appendChild(hud)
+
+        element.setAttribute("hudname", options.name || element.id || Math.random().toString())
+        if (options.hintable) element.setAttribute("hudhintable", "true")
+        if (options.popover) element.setAttribute("hudautopopover", "true")
+
+        const findAdjacent = (adjacent: string | Element) =>
+            typeof adjacent === "string" ? elementHost.querySelector(adjacent) : adjacent
+        const before = options.beforeElement && findAdjacent(options.beforeElement)
+        const after = options.afterElement && findAdjacent(options.afterElement)
+        try {
+            if (before) before.insertAdjacentElement("beforebegin", element)
+            else if (after) after.insertAdjacentElement("afterend", element)
+        } catch {}
+        if (!this.attached) elementHost.appendChild(element)
+
+        if (options.mouseable) {
+            this.region = new mouse.MouseRegion(
+                element,
+                { type: options.mouseable === "hide" ? "hide" : "interactive" },
+                options.layer,
+                element.getAttribute("hudname"),
+            )
+            if (options.mouseable !== "hide") element.classList.add("TridactylMouseable")
+        } else if (noiframe) {
+            element.style.pointerEvents = "none"
+        }
+
+        if (this.visible) this.show()
+        else this.hide()
+
+        setTimeout(mouse.updateRegions)
+        options.afterAttachedCallback?.()
+    }
+
+    removeRegions() {
+        this.region?.remove()
+        this.region = undefined
+        this.childRegions.forEach(region => region.remove())
+        this.childRegions.clear()
+    }
+
+    private removePopover() {
+        if (visiblePopovers.delete(this.element) && visiblePopovers.size === 0)
+            popover(false)
+    }
+}
+
+function getHUDElement(elementOrSelector: Element | string) {
+    return hudElements.get(
+        typeof elementOrSelector === "string"
+            ? query(elementOrSelector)
+            : elementOrSelector
+    )
+}
+
+// Prefer using the HUDElement returned by addElement
 export function show(elementOrSelector: Element | string) {
-    let element
-    if (typeof elementOrSelector === "string") {
-        element = query(elementOrSelector)
-        if (!element) return
-    } else {
-        element = elementOrSelector
-        if (!elementHost.contains(element)) return
-    }
-
-    const uiElem = elementsToUIElements.get(element)
-
-    // Added so the commandline can be hidden exclusively by adding the "hidden" class
-    // Because the arc theme's animations break otherwise
-    const hideOptions = uiElem.options.hidingOptions
-    if (hideOptions) {
-        hideOptions.hideAttributes?.forEach(([k, _v,noReverse]) => !noReverse && element.removeAttribute(k))
-        hideOptions.hideClasses?.forEach(([c, noReverse]) => !noReverse && element.classList.remove(c))
-        hideOptions.hideStyles?.forEach(([k, _v, noReverse]) => !noReverse && element.style.removeProperty((k)))
-        hideOptions.showAttributes?.forEach(([k, v]) => element.setAttribte(k, v))
-        hideOptions.showClasses?.forEach(c => element.classList.add(c))
-        hideOptions.showStyles?.forEach(([k, v]) => element.style.setProperty(k, v, "important"))
-    } else {
-        if (element.style.display === "none")
-            element.style.removeProperty("display")
-        element.removeAttribute("hidden")
-        element.classList.remove("hidden")
-    }
-
-    if (uiElem.options.popover) {
-        visiblePopovers.add(element)
-        popover()
-    }
-
-    if (uiElem.proxy) {
-        updateGeometry(element, uiElem.proxy)
-        uiElem.proxy.style.removeProperty("display")
-    }
+    getHUDElement(elementOrSelector)?.show()
 }
 
 export function hide(elementOrSelector: Element | string) {
-    let element
-    if (typeof elementOrSelector === "string") {
-        element = query(elementOrSelector)
-        if (!element) return
-    } else {
-        element = elementOrSelector
-        if (!elementHost.contains(element)) return
-    }
-
-    const uiElem = elementsToUIElements.get(element)
-
-    // Added so the commandline can be hidden exclusively by adding the "hidden" class
-    // Because the arc theme's animations break otherwise
-    const hideOptions = uiElem.options.hidingOptions
-    if (hideOptions) {
-        hideOptions.showAttributes?.forEach(([k, _v, noReverse]) => !noReverse && element.removeAttribute(k))
-        hideOptions.showClasses?.forEach(([c, noReverse]) => !noReverse && element.classList.remove(c))
-        hideOptions.showStyles?.forEach(([k, noReverse]) => !noReverse && element.style.removeProperty((k)))
-        hideOptions.hideAttributes?.forEach(([k, v]) => element.setAttribte(k, v))
-        hideOptions.hideClasses?.forEach(c => element.classList.add(c))
-        hideOptions.hideStyles?.forEach(([k, v]) => element.style.setProperty(k, v, "important"))
-    } else {
-        element.style.setProperty("display", "none", "important")
-        element.setAttribute("hidden", true)
-        element.classList.add("hidden")
-    }
-
-    const proxy = elementsToUIElements.get(element)?.proxy
-    if (proxy) proxy.style.display = "none"
-
-    if (uiElem.options.popover) {
-        visiblePopovers.delete(element)
-        if (visiblePopovers.size === 0) {
-            popover(false)
-        }
-    }
+    getHUDElement(elementOrSelector)?.hide()
 }
 
 export function blur(element) {
@@ -262,118 +306,31 @@ export function blur(element) {
 }
 
 export function toggleHidden(elementOrSelector: Element | string) {
-    let element
-    if (typeof elementOrSelector === "string") {
-        element = query(elementOrSelector)
-        if (!element) return
-    } else {
-        element = elementOrSelector
-        if (!elementHost.contains(element)) return
-    }
-
-    if (element.hasAttribute("hidden")) show(element)
-    else hide(element)
+    const hudElement = getHUDElement(elementOrSelector)
+    if (hudElement?.hidden) hudElement.show()
+    else hudElement?.hide()
 }
 
-// Going to use this on the mode indicator which doesn't always match its proxy
-export function resize(element) {
-    const proxy = elementsToUIElements.get(element)?.proxy
-    if (proxy)
-        updateGeometry(element, proxy)
+/** Usually automatic, but can be used if something has moved without anything being resized */
+export function resize(_element?: Element) {
+    mouse.updateRegions()
 }
 
-export function addElement(element, options: UIElementOptions = {}) {
+export function addElement(element: HTMLElement, options: UIElementOptions = {}) {
+    // Adding an element again replaces its options
+    hudElements.get(element)?.removeRegions()
+    initQueue = initQueue.filter(queued => queued.element !== element)
+
+    const hudElement = new HUDElement(element, options)
+    hudElements.set(element, hudElement)
+
     if (!hudIframe && !noiframe) {
-        initQueue.push([element, options])
+        initQueue.push(hudElement)
         init()
-        return
-    }
-    if (noiframe && !options.abortIfNoIframe && !(config.get("hudnoiframe") === "true")) {
-        return
-    }
-
-    if (options.name && options.unique) {
-        queryAll(`[hudname=${options.name}]`)
-            .forEach(el => removeElement(el))
-    }
-
-    const hudName = options.name || element.id || Math.random().toString()
-
-    // I intend to move away from all these functions that are passed an element
-    // and instead create UIElements and return those
-    // so you'd use someUiElement.hide() instead of HUD.hide(someElement) for instance
-    // for now i'm just using this as a way of remembering what's been attached and with what options
-    const uiElement = new UIElement(element, options)
-    elementsToUIElements.set(element, uiElement)
-    // if the element has been attached before, should I also be removing it/its proxies here
-    // I've already forgotten quite why I needed to add the uiElements array
-    // But i think it was to do with the document.write protection stuff
-    // Why isn't this just a set of elements then
-    // Or you can just use elementsToProxies with null for the proxies or something
-    // ... yeah, dunno what's going on
-    uiElements = uiElements.filter((uiEl) => (uiEl.element !== element))
-    uiElements.push(uiElement)
-
-    if (!hud.isConnected) document.documentElement.appendChild(hud)
-
-    // We may be trying to alter the element's HUD properties or something?
-    // Currently, we're just sometimes adding the status indicator twice and ending up with two proxies
-    elementsToUIElements.get(element)?.proxy?.remove?.()
-
-    element.setAttribute("hudname", hudName)
-
-    if (options.hintable) {
-        // hintables.add(element)
-        // what if what if what if...
-        // I'm using attributes elsewhere so will probably do so for this istead of a classs
-        // element.classList.add("TridactylHUDHintable")
-        element.setAttribute("hudhintable", true)
-    }
-
-    if (options.popover) {
-        element.setAttribute("hudautopopover", true)
-    }
-
-    let adjacentElement
-    let adjacentPosition
-    if (options.beforeElement) {
-        if (typeof options.beforeElement === "string") {
-            options.beforeElement = elementHost.querySelector(options.beforeElement)
-        }
-        adjacentElement = options.beforeElement
-        adjacentPosition = "beforebegin"
-    } else if (options.afterElement) {
-        if (typeof options.afterElement === "string") {
-            options.afterElement = elementHost.querySelector(options.afterElement)
-        }
-        adjacentElement = options.afterElement
-        adjacentPosition = "afterend"
-    }
-
-    if (adjacentElement) {
-        try {
-            adjacentElement.insertAdjacentElement(adjacentPosition, element)
-        } catch {
-            elementHost.appendChild(element)
-        }
     } else {
-        elementHost.appendChild(element)
+        hudElement.attach()
     }
-
-    if (options.startHidden) {
-        hide(element)
-    } else {
-        show(element)
-    }
-
-    if (options.mouseable) {
-        options.mouseable === "hide" ? addMouseHidesElement(element) : addMousableElement(element)
-        observeElement(element)
-    } else {
-        addMouselessElement(element)
-    }
-
-    options.afterAttachedCallback?.()
+    return hudElement
 }
 
 export function getHudIframe() {
@@ -395,6 +352,7 @@ export function getHintableElements(selectors = "*", filters: ((ele: HTMLElement
     return (Array.from(elementHost.querySelectorAll(selectors)))
         .filter(
             el => (el as HTMLElement).matches("[hudhintable],[hudhintable] *") &&
+            typeof (el as HTMLElement).click === "function" && // Skip parts of SVG icons
             filters.every(filter => filter(el as HTMLElement))
         )
 }
@@ -410,6 +368,7 @@ function makeHudIframe(): Promise<HTMLIFrameElement> {
     if (config.get("hudnoiframe") === "true") {
         hudIframe = null
         noiframe = true
+        mouse.setNoIframe(true)
         makeNoIframeBackupHost()
         return Promise.reject()
     }
@@ -434,7 +393,6 @@ function makeHudIframe(): Promise<HTMLIFrameElement> {
                 doc.documentElement.appendChild(elementHost)
 
                 // elementHost = doc.documentElement
-                // overlayHost = makeHudProxiesOverlay()
                 styling.theme(iframe.contentDocument.documentElement)
                 hudIframe = iframe
                 resolve(iframe)
@@ -443,6 +401,7 @@ function makeHudIframe(): Promise<HTMLIFrameElement> {
                 iframe.remove()
                 hudIframe = null
                 noiframe = true
+                mouse.setNoIframe(true)
                 makeNoIframeBackupHost()
                 reject()
             }
@@ -455,7 +414,7 @@ function makeHudIframe(): Promise<HTMLIFrameElement> {
 // if we know it's going to happen we can take everything out first
 // e.g. if document.write is called we can do this first and reattachElements after
 
-let salvagedQueue = []
+let salvagedQueue: HUDElement[] = []
 let salvaged = false
 
 export function salvageElements() {
@@ -464,6 +423,7 @@ export function salvageElements() {
         salvagedQueue = salvagedQueue.concat(initQueue)
         initQueue = []
     }
+    mouse.leave()
     initPromise = null
     hudIframe = null
 
@@ -484,9 +444,7 @@ export function reattachElements() {
     })
     .finally(() => {
         console.warn("HUD: reattaching elements")
-        for (const [element, options] of salvagedQueue) {
-            addElement(element, options)
-        }
+        salvagedQueue.forEach(hudElement => hudElement.attach())
         salvagedQueue = []
         salvaged = false
 
@@ -513,18 +471,6 @@ function makeNoIframeBackupHost() {
     // elementHost.style.width = "100%"
     // elementHost.style.height = "100%"
     shadow.appendChild(elementHost)
-    // overlayHost = makeHudProxiesOverlay()
-}
-
-function makeHudProxiesOverlay() {
-    const proxyOverlay = document.createElement("div")
-    proxyOverlay.style.position = "fixed"
-    proxyOverlay.style.top = "0"
-    proxyOverlay.style.left = "0"
-    proxyOverlay.style.width = "0"
-    proxyOverlay.style.height = "0"
-    // shadow.appendChild(proxyOverlay)
-    return proxyOverlay
 }
 
 function init() {
@@ -539,22 +485,11 @@ function init() {
         hudIframe = null
     })
     .finally(() => {
-        shadow.appendChild(overlayHost)
-        for (const [element, options] of initQueue) {
-            addElement(element, options)
-        }
+        shadow.appendChild(mouse.overlayHost)
+        const queue = initQueue
         initQueue = []
+        queue.forEach(hudElement => hudElement.attach())
     })
-
-    // initPromise.then(() => {
-    //     for (const [element, options] of initQueue) {
-    //         addElement(element, options)
-    //     }
-    //     initQueue = []
-    // }, () => {
-    //     initPromise = null
-    //     hudIframe = null
-    // })
 
     // Let's just brute-force make sure the elements have their proxies in the right place
     // setTimeout(onresize, 50)
@@ -563,168 +498,10 @@ function init() {
     return initPromise
 }
 
-let mouseOverElem = null
-let autoUpdateSurrounders = false
-let onMouseOut = null
-let surrounderelems
-function mouseOver(elem, onmouseout, followElement = false) {
-    if (onMouseOut) onMouseOut()
-    mouseOverElem = elem
-    onMouseOut = onmouseout
-    autoUpdateSurrounders = followElement
-
-    if (!surrounderelems) {
-        surrounderelems = []
-        for (let i = 0; i < 4; ++i) {
-            const surrounder = document.createElement("div")
-            surrounderelems.push(surrounder)
-            surrounder.addEventListener("mouseover", mouseout)
-
-            surrounder.style.position = "fixed"
-            surrounder.style.pointerEvents = "all"
-
-            config.getAsync("huddebug").then(c => {
-                if (c === "true") surrounder.style.background = "rgba(0,0,200,0.5)"
-            })
-        }
-
-        surrounderelems[0].style.left = "0"
-        surrounderelems[0].style.top = "0"
-        surrounderelems[0].style.height = "100%"
-
-        surrounderelems[1].style.left = "0"
-        surrounderelems[1].style.width = "100%"
-        surrounderelems[1].style.top = "0"
-
-        surrounderelems[2].style.right = "0"
-        surrounderelems[2].style.top = "0"
-        surrounderelems[2].style.height = "100%"
-
-        surrounderelems[1].style.left = "0"
-        surrounderelems[3].style.width = "100%"
-        surrounderelems[3].style.bottom = "0"
-    }
-
-    updateSurrounders()
-    surrounderelems.forEach(elem => overlayHost.appendChild(elem))
-}
-
-function updateSurrounders() {
-    if (!surrounderelems?.length || !mouseOverElem) return
-    const rect = mouseOverElem.getBoundingClientRect()
-    surrounderelems[0].style.width = Math.max(0, rect.x) + "px"
-    surrounderelems[1].style.height = Math.max(0, rect.y) + "px"
-    surrounderelems[2].style.left = Math.max(0, rect.right) + "px"
-    surrounderelems[3].style.top = Math.max(0, rect.bottom) + "px"
-}
-
-function mouseout() {
-    mouseOverElem = null
-    onMouseOut?.()
-    onMouseOut = null
-    surrounderelems.forEach(elem => elem.remove())
-}
-
-function createProxyOverlay(element) {
-    const proxy = document.createElement("div")
-    proxy.setAttribute("hudname", element.getAttribute("hudname"))
-    updateGeometry(element, proxy)
-    elementsToUIElements.get(element)?.proxy?.remove()
-    elementsToUIElements.get(element).proxy = proxy
-    overlayHost.appendChild(proxy)
-    return proxy
-}
-
-function updateGeometry(element, proxy) {
-    const r = element.getBoundingClientRect()
-
-    proxy.style.position = "fixed"
-    proxy.style.top = r.y + "px"
-    proxy.style.left = r.x + "px"
-    proxy.style.width = r.width + "px"
-    proxy.style.height = r.height + "px"
-
-    config.getAsync("huddebug").then(c => {
-        if (c === "true") proxy.style.border = "1px solid red"
-    })
-}
-
-function addMouseHidesElement(element: HTMLElement) {
-    element.style.pointerEvents = "none"
-
-    const proxy = createProxyOverlay(element)
-    proxy.style.pointerEvents = "all"
-
-    proxy.addEventListener("mouseenter", () => {
-        proxy.style.pointerEvents = "none"
-        element.classList.add("TridactylInvisible")
-        element.style.display = "none"
-        mouseOver(proxy, () => {
-            proxy.style.pointerEvents = "all"
-            element.classList.remove("TridactylInvisible")
-            element.style.display = ""
-        })
-    })
-
-    setTimeout(() => resize(element))
-}
-
-function addMousableElement(element: HTMLElement) {
-    element.style.pointerEvents = "all"
-    element.classList.add("TridactylMouseable")
-    if (noiframe) return
-
-    const proxy = createProxyOverlay(element)
-    proxy.style.pointerEvents = "all"
-
-    proxy.addEventListener("mouseenter", () => {
-        proxy.style.pointerEvents = "none"
-
-        if (!noiframe)
-            hudIframe.style.pointerEvents = "all"
-
-        mouseOver(proxy, () => {
-            proxy.style.pointerEvents = "all"
-
-            if (!noiframe)
-                hudIframe.style.pointerEvents = "none"
-            },
-            true,
-        )
-    })
-
-    setTimeout(() => resize(element))
-}
-
-function addMouselessElement(element: HTMLElement) {
-    if (noiframe) element.style.pointerEvents = "none"
-    elementsToUIElements.get(element).proxy = undefined
-    elementHost.appendChild(element)
-}
-
-export function removeElement(element) {
-    const uiel = elementsToUIElements.get(element)
-    if (uiel) {
-        uiel.proxy?.remove()
-        elementsToUIElements.delete(element)
-    }
-
-    // seriously what did i make this array for
-    uiElements = uiElements.filter((uiEl) => (uiEl.element !== element))
-
-    if (uiel?.options?.popover) {
-        visiblePopovers.delete(element)
-        if (visiblePopovers.size === 0)
-            popover(false)
-    }
-    // hintables.delete(element)
-
-    element.remove()
-    if (mouseOverElem === element) {
-        mouseOverElem = null
-        onMouseOut = null
-        surrounderelems.forEach(element => element.remove())
-    }
+export function removeElement(element: Element) {
+    const hudElement = hudElements.get(element)
+    if (hudElement) hudElement.remove()
+    else element.remove()
 }
 
 export function attachHud() {
@@ -732,28 +509,6 @@ export function attachHud() {
     document.documentElement.appendChild(hud)
     window.removeEventListener("resize", onresizeDebounced)
     window.addEventListener("resize", onresizeDebounced)
-}
-
-// Uninitialised because ResizeObserver makes tests fail
-let resizeObserver: ResizeObserver
-function getResizeObserver() {
-    if (resizeObserver) return resizeObserver
-    resizeObserver = new ResizeObserver((entries) => {
-    for (const { target } of entries) {
-            const targetProxy = elementsToUIElements.get(target as HTMLElement)?.proxy
-            if (targetProxy) {
-                updateGeometry(target, targetProxy)
-                if (targetProxy === mouseOverElem && autoUpdateSurrounders) {
-                    updateSurrounders()
-                }
-            }
-        }
-    })
-    return resizeObserver
-}
-
-function observeElement(element) {
-    getResizeObserver().observe(element)
 }
 
 let lastResize = 0
@@ -775,11 +530,5 @@ function onresizeDebounced() {
 
 function onresize() {
     if (salvaged) return
-    for (const [elem, { proxy }] of elementsToUIElements) {
-        if (proxy) {
-            updateGeometry(elem, proxy)
-            if (proxy === mouseOverElem && autoUpdateSurrounders)
-                updateSurrounders()
-        }
-    }
+    mouse.updateRegions()
 }
