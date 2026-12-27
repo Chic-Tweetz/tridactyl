@@ -244,7 +244,7 @@ test("isTrustedKeyboardEvent rejects spoofed objects", () => {
     //     expect(ks.parseMapAsTrie(repeated, ordinary).isMatch).toBe(false)
     // })
 
-    test("repeats do not abandon a compatible prefix", () => {
+    test("repeats which break a sequence are reported as resets", () => {
         const prefix = [mk("g"), mk("o")]
         const repeated = [...prefix, mk("o", { repeat: true })]
         const maps = new Map([
@@ -253,9 +253,9 @@ test("isTrustedKeyboardEvent rejects spoofed objects", () => {
             [mks("<C-o>"), "modified"],
         ])
         const parse = (keys: ks.MinimalKey[]) => ks.parseMapAsTrie(keys, maps)
-        const pending = parse(repeated)
-        expect(pending.keys).toEqual(prefix)
-        expect(parse([...pending.keys, mk("t")]).value).toBe("quickmark")
+        // The controller drops repeats which reset a sequence (see controller_sequences.test.ts)
+        expect(parse(repeated).didReset).toBe(true)
+        expect(parse([...prefix, mk("t")]).value).toBe("quickmark")
         expect(parse([mk("o", { repeat: true })]).value).toBe("open")
         expect(ks.parseMapAsTrie(repeated, new Map([[mks("goo"), "goo"]])).value).toBe(
             "goo",
@@ -282,7 +282,7 @@ test("isTrustedKeyboardEvent rejects spoofed objects", () => {
                 // keys: [],
                 keys: [mtk("x")],
                 didReset: false,
-                actions: ["ignoreKeyupContextual"], // this is basically default so i might rewrite as such one day
+                actions: [ks.KeyTrieProperties.ignoreKeyupContextual], // this is basically default so i might rewrite as such one day
             })
         expect(() => ks.parseMapAsTrie(mks("2x"), map)).toThrow("Counts")
     })

@@ -158,14 +158,14 @@ test("null removes and exports a default autocmd", async () => {
 
 test("get in modified inherit keymap", () => {
     expect(config["vmaps"]["🕷🕷INHERITS🕷🕷"]).toBe("nmaps")
-    expect("q" in config["vmaps"]).toBe(true)
-    expect("q" in config["nmaps"]).toBe(false)
+    expect("=" in config["vmaps"]).toBe(true)
+    expect("=" in config["nmaps"]).toBe(false)
 
-    tri.config.set("vmaps", "q", null)
-    expect(tri.config.USERCONFIG.vmaps.q).toBeNull()
+    tri.config.set("vmaps", "=", null)
+    expect(tri.config.USERCONFIG.vmaps["="]).toBeNull()
 
     const vmapsAfterInherit = get("vmaps")
-    expect(vmapsAfterInherit.q).toBeUndefined()
+    expect(vmapsAfterInherit["="]).toBeUndefined()
 })
 
 test("mergeDeep should not pollute arguments", () => {

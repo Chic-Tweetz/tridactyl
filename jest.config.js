@@ -4,7 +4,8 @@ module.exports = {
   testEnvironment: "jsdom",
   testRunner: "jest-jasmine2",
   setupFiles: [
-    "jest-webextension-mock"
+    "jest-webextension-mock",
+    "./jest.setup.js"
   ],
   setupFilesAfterEnv: [
     "./e2e_tests/failfast.js"

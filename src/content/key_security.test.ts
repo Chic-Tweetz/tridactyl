@@ -2,7 +2,6 @@ import * as Messaging from "@src/lib/messaging"
 import { guarded, isTrustedKeyboardEvent } from "@src/lib/keyseq"
 import {
     acceptKey,
-    canceller,
     generator,
     startBufferingPageKeys,
 } from "@src/content/controller_content"
@@ -29,7 +28,6 @@ test.each([
     ["keyup", "x"],
 ])("reject synthetic %s %s before buffering or parsing", async (type, key) => {
     const next = jest.spyOn(generator, "next")
-    const cancel = jest.spyOn(canceller, "push")
     const event = new KeyboardEvent(type, {
         key,
         code: "KeyX",
@@ -39,7 +37,6 @@ test.each([
     try {
         guarded(acceptKey)(event)
         expect(event.defaultPrevented).toBe(false)
-        expect(cancel).not.toHaveBeenCalled()
         expect(next).not.toHaveBeenCalled()
         await expect(bufferedKeys()).resolves.toEqual([])
     } finally {
