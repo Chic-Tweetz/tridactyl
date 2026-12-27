@@ -4935,7 +4935,31 @@ export function unabbreviate(abbreviation: string) {
 
     Modifiers are truncated to a single character, so Ctrl -> C, Alt -> A, and Shift -> S. Shift is a bit special as it is only required if Shift does not change the key inputted, e.g. `<S-ArrowDown>` is OK, but `<S-a>` should just be `A`.
 
-    Additionally, you can bind explicitly to a keydown or keyup event with the `D` and `U` modifiers respectively. You can make any bind optional by giving it a `?` modifier. Any bind which does not have an explicit `U` or `D` is interpreted as if it is followed by an optional keyup event, unless it is the final key. For example, `gg` becomes `g<?U-g>g`. Explicit keydown events, e.g. `<D-z>`, are not allowed to be the automatic repeat firings you get if you hold the key down. `hint` and `gobble` mode do not currently support `keyup` events.
+    Most binds need nothing more than plain keys: they repeat while the final key is held, and releasing a key never breaks a sequence. The following modifiers change how a key press is handled, and can be combined with the ones above, e.g. `<PC-x>`:
+
+    | Bind       | Use it when                                   | What happens                                                    |
+    | ---------- | --------------------------------------------- | --------------------------------------------------------------- |
+    | `<P-x>`    | one physical press should count once          | ignores repeats and its own release                             |
+    | `<D-x>`    | press and release should do different things  | ignores repeats, but the release counts: pair it with `<U-x>`   |
+    | `<U-x>`    | something should happen on release            | runs when the key is released                                   |
+    | `ab<R-c>`  | you want to hold the last key of a sequence   | keeps running until the key is released                         |
+    | `a<N-b>`   | a short bind blocks a longer one like `abc`   | runs, then continues the sequence so that `abc` still works     |
+    | `<!-a>`    | the page should receive the key too           | runs, and the page sees the key's press and release             |
+    | `a<?-b>c`  | a key can be skipped                          | both `abc` and `ac` work                                        |
+
+    For example:
+
+    - holding `x` with `<U-x>` also bound: `x` runs repeatedly then `<U-x>` runs on release; `<D-x>` runs once then `<U-x>` runs on release; `<P-x>` runs once and `<U-x>` does not run.
+    - holding `g` triggers `gg`, as repeats count as presses, but does not trigger `<P-g>g`.
+    - typing `ab` then holding `c`, with `c` also bound: `abc` runs once and then `c` runs on each repeat, whereas `ab<R-c>` runs on each repeat and `c` does not run.
+
+    Some things to watch out for:
+
+    - `<N-...>` does not wait to see whether you will continue the sequence: with `a<N-b>` and `abc` bound, typing `abc` runs both commands.
+    - `<R-...>` and `<N-...>` only have an effect on the final key of a sequence.
+    - `<!-...>` only applies to the key it is used on: with `<!-g>i` the page sees `g` but not `i`.
+    - `<D-g>g` cannot be typed normally because releasing the first `g` breaks the sequence. Use `<P-g>g` instead.
+    - `hint` and `gobble` mode do not currently support `keyup` events.
 
     An imaginative use of this is a "layer" where holding a key down changes the rest of the bindings:
 

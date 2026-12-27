@@ -553,7 +553,7 @@ function parseTrieWalk(trie: KeyTrieNode, keyseq: MinimalKey[]) {
 
 /**
  * Between this and controller_content.ts I think I've got most of the logic right for:
- * <D-x> - ignore repeats
+ * <D-x> - ignore repeats, but let the keyup match or break the sequence
  * <P-x> - ignore repeats and keyup
  * <R-x> - while key is held, keep executing bind (use at the end of a seqeuence, ab<R-c>)
  * <N-x> - allow shadowed binds to work eg ":bind <N-a> first" ":bind ab second"
@@ -563,12 +563,12 @@ function parseTrieWalk(trie: KeyTrieNode, keyseq: MinimalKey[]) {
  *
  * For most unadorned binds (:bind abc ...), keyups corresponding to keydowns should behave intuitively:
  * - "gg" won't be broken by releasing g the first time
- * - a "<U-g>" bind" would be triggered after releasing "g" the second time
+ * - a "<U-g>" bind would be triggered after releasing "g" the second time
  * - "g<U-g>" would also work
  *
  * in contrast, sequences with <D-...> keys will be broken when releasing that key:
  * - with both a "<D-g>g" and "<U-g>" bind, the <U-g> bind WOULD trigger after releasing g the first time
- * - in fact <D-g>g wouldn't work because <D-...> also prevents repeats
+ * - so <D-g>g can't be typed normally, use <P-g>g instead
  *
  * the <P-...> behaviour prevents repeats and keyups:
  * - So "<P-g>g" would work and <U-g> would not trigger after releasing g the first time.
