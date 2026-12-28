@@ -118,6 +118,8 @@ async function attachIframe() {
                 beforeElement: `[src="${browser.runtime.getURL("static/commandline.html")}"]`,
                 startHidden: level !== "all",
                 popover: true,
+                name: "whichkey",
+                unique: true,
             }
         )
     })

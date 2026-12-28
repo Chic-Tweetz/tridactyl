@@ -181,6 +181,8 @@ const hudOptions: hud.UIElementOptions =  {
             ["height", "0", true],
         ],
     },
+    unique: true,
+    name: "cmdline_iframe",
 }
 
 /** Initialise the cmdline_iframe eagerly or on demand according to config/noiframe. */

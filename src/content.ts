@@ -325,75 +325,101 @@ window["tri"] = {
 logger.info("Loaded commandline content?", commandline_content)
 
 /**
-    * Hook document.open/write/writeln to dispatch an event before they're called
-    * Calls to these functions replace the document object, losing all elements and listeners
-    * eg: htmlpreview.github.io sites like https://htmlpreview.github.io/?https://github.com/FiloSottile/age/blob/main/doc/age.1.html
-    */
+ * Hook document.open/write/writeln to dispatch an event before they're called
+ * Calls to these functions replace the document object, losing all elements and listeners
+ * eg: htmlpreview.github.io sites like https://htmlpreview.github.io/?https://github.com/FiloSottile/age/blob/main/doc/age.1.html
+ */
 const hijackDocumentDestroyingFunctions = () => {
-    const docfns = ["open", "write", "writeln"]
+    const ours: {
+        before: Record<string, () => boolean>
+        after: Record<string, () => void>
+    } = {
+        before: {
+            open: openBefore,
+            write: openBefore,
+            writeln: openBefore,
+            close: () => true,
+        },
+        after: {
+            open: openAfter,
+            write: openAfter,
+            writeln: openAfter,
+            close: () => undefined,
+        }
+    }
 
-    docfns.forEach(docfn => {
+    ;["open", "write", "writeln", "close"].forEach(docfn => {
         hijackPagePrototypeFunction(
             window,
             "Document",
             docfn,
-            () => {
-                window.dispatchEvent(new Event("document_destroyed"))
-                return true
-            },
+            () => ours.before[docfn](),
+            () => ours.after[docfn]()
         )
     })
 
-    const documentDestroyedHandler = () => {
-        hud.salvageElements()
-
-        // Re-register listeners and add cmdline & status indicator back
-        const restore = () => {
-            hud.reattachElements()
-            listen(window)
-
-            // All styles are lost so can be reinserted here
-            webext.ownTabId().then(tabId => {
-                ;["cleanslate", "content", "hint", "viewsource"].forEach(
-                    file =>
-                        webext.browserBg.tabs.insertCSS(tabId, {
-                            file: browser.runtime.getURL(
-                                "static/css/" + file + ".css",
-                            ),
-                        }),
-                )
-            })
-
-            // Custom themes can be added back in after static/css/ files
-            styling.theme(document.documentElement)
-
-            dom.setupFocusHandler(document)
-            dom.hijackPageListenerFunctions()
-
-            // All listeners are lost, re-add listeners for this function too
-            window.addEventListener(
-                "document_destroyed",
-                documentDestroyedHandler,
-            )
-            document.addEventListener("selectionchange", selectionChanged)
+    function reattachHud() {
+        if (!document.documentElement) {
+            tempDocEl = document.createElement("html")
+            tempDocEl.appendChild(document.createElement("head"))
+            tempDocEl.appendChild(document.createElement("body"))
+            document.appendChild(tempDocEl)
         }
-
-        // Set timeout so original document.write/open is executed before waiting for the new document to be ready
-        setTimeout(() => {
-            if (document.readyState === "complete") {
-                restore()
-            } else {
-                document.addEventListener("readystatechange", () => {
-                    if (document.readyState === "complete") {
-                        restore()
-                    }
-                })
-            }
-        }, 10)
+        hud.reattachElements()
     }
 
-    // Listen for calls to those functions, replace everything when document.close is called
-    window.addEventListener("document_destroyed", documentDestroyedHandler)
+    function relisten() {
+        listen(window)
+        dom.setupFocusHandler(document, () => refreshStatusIndicator?.(), true)
+        document.addEventListener("selectionchange", selectionChanged)
+    }
+
+    function openBefore() {
+        hud.salvageElements()
+        ours.after.close = close
+        return true
+    }
+
+    let tempDocEl: HTMLElement | null = null
+    function openAfter() {
+        reattachHud()
+        relisten()
+
+        ours.before.write = ours.before.writeln = writeWhileOpenBefore
+        ours.after.write = ours.after.writeln = reattachHud
+    }
+
+    function writeWhileOpenBefore() {
+        hud.salvageElements()
+         if (tempDocEl) {
+            tempDocEl.remove()
+            tempDocEl = null
+        }
+        return true
+    }
+
+    function close() {
+        hud.reattachElements()
+        listen(window)
+
+        webext.ownTabId().then(tabId => {
+            ["cleanslate", "content", "hint", "viewsource"].forEach(
+                file => webext.browserBg.tabs.insertCSS(tabId, {
+                    file: browser.runtime.getURL(
+                        "static/css/" + file + ".css",
+                    ),
+                }),
+            )
+        })
+
+        // Custom themes can be added back in after static/css/ files
+        styling.theme(document.documentElement)
+
+        ours.before.open = ours.before.write = ours.before.writeln = openBefore
+        ours.before.close = () => true
+        ours.after.open = ours.after.write = ours.after.writeln = openAfter
+        ours.after.close = () => undefined
+    }
 }
 
 const tryHijack = (fn: () => void) => {
@@ -430,7 +456,11 @@ if (
 let statusIndicator: HTMLSpanElement
 function mountStatusIndicator() {
     if (statusIndicator.isConnected || config.get("modeindicator") !== "true") return
-    hud.addElement(statusIndicator, { mouseable: "hide", name: "modeindicator" })
+    hud.addElement(statusIndicator, {
+        mouseable: "hide",
+        name: "modeindicator",
+        unique: true,
+    })
     // if (statusIndicator.parentNode === document.documentElement) return
     // if (config.get("modeindicator") === "true")
     //     document.documentElement.appendChild(statusIndicator)

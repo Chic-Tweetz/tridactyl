@@ -119,7 +119,8 @@ export interface UIElementOptions {
     beforeElement?: string | Element,
     afterElement?: string | Element,
     popover?: boolean,
-    name?: string,
+    name?: string, // identifier, currently just added as a "hudname" attribute on the element
+    unique?: boolean, // replace any existing element with the same name
     startHidden?: boolean,
     hidingOptions?: {
         hideClasses?: HideOptionKey[],
@@ -291,6 +292,11 @@ export function addElement(element, options: UIElementOptions = {}) {
         return
     }
 
+    if (options.name && options.unique) {
+        queryAll(`[hudname=${options.name}]`)
+            .forEach(el => removeElement(el))
+    }
+
     const hudName = options.name || element.id || Math.random().toString()
 
     // I intend to move away from all these functions that are passed an element
@@ -450,6 +456,7 @@ function makeHudIframe(): Promise<HTMLIFrameElement> {
 // e.g. if document.write is called we can do this first and reattachElements after
 
 let salvagedQueue = []
+let salvaged = false
 
 export function salvageElements() {
     console.warn("HUD: salvaging elements after document.write/writeln/open call")
@@ -463,33 +470,31 @@ export function salvageElements() {
     elementHost.remove()
     shadow.replaceChildren()
     hud.remove()
+    salvaged = true
 }
 
-let reattachDebounceTimer = null
 export function reattachElements() {
-    clearTimeout(reattachDebounceTimer)
-    reattachDebounceTimer = setTimeout(() => {
-        if (initPromise) {
-            return
+    if (initPromise) {
+        return
+    }
+
+    init()
+    .catch(() => {
+        hudIframe = null
+    })
+    .finally(() => {
+        console.warn("HUD: reattaching elements")
+        for (const [element, options] of salvagedQueue) {
+            addElement(element, options)
         }
+        salvagedQueue = []
+        salvaged = false
 
-        init()
-        .catch(() => {
-            hudIframe = null
-        })
-        .finally(() => {
-            console.warn("HUD: reattaching elements")
-            for (const [element, options] of salvagedQueue) {
-                addElement(element, options)
-            }
-            salvagedQueue = []
-
-            // Seems reattaching a popover makes it invisible
-            if (hud.hasAttribute("popover")) {
-                popover(true)
-            }
-        })
-    }, 200)
+        // Seems reattaching a popover makes it invisible
+        if (hud.hasAttribute("popover")) {
+            popover(true)
+        }
+    })
 }
 
 // If you have no iframe and still want to allow elements to be added
@@ -707,7 +712,7 @@ export function removeElement(element) {
     // seriously what did i make this array for
     uiElements = uiElements.filter((uiEl) => (uiEl.element !== element))
 
-    if (uiel.options.popover) {
+    if (uiel?.options?.popover) {
         visiblePopovers.delete(element)
         if (visiblePopovers.size === 0)
             popover(false)
@@ -769,6 +774,7 @@ function onresizeDebounced() {
 }
 
 function onresize() {
+    if (salvaged) return
     for (const [elem, { proxy }] of elementsToUIElements) {
         if (proxy) {
             updateGeometry(elem, proxy)

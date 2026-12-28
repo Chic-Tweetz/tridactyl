@@ -936,10 +936,14 @@ export function registerEvListenerAction(
     }
 }
 
+const hijackedFunctions = new WeakMap<object, Set<string>>()
 /**
  * Wrap page function calls with one or two privileged Tridactyl functions.
  *
  * If the before function returns false, the original page function (nor the after function if provided) will not run.
+ *
+ * Each prototype function is only wrapped once: later calls for the same function do nothing. Otherwise our wrappers
+ * would stack up and run several times per call, as prototypes survive document.open.
  */
 export function hijackPagePrototypeFunction(
     win = window,
@@ -953,7 +957,27 @@ export function hijackPagePrototypeFunction(
     }
 
     const unsafeWindow = (win as any).wrappedJSObject
-    const original = unsafeWindow[objectName].prototype[funcName]
+    const prototype = unsafeWindow[objectName].prototype
+    const hijackedNames = hijackedFunctions.get(prototype) ?? new Set<string>()
+    if (hijackedNames.has(funcName)) return
+    const original = prototype[funcName]
+
+    // Errors in our functions mustn't stop the page's own call from running or returning
+    const runBefore = (that: any, ...args: any[]): boolean => {
+        try {
+            return beforeOriginalFunc(that, ...args)
+        } catch (e) {
+            logger.error(`Error before hijacked ${objectName}.${funcName}:`, e)
+            return true
+        }
+    }
+    const runAfter = (that: any, ...args: any[]): void => {
+        try {
+            afterOriginalFunc(that, ...args)
+        } catch (e) {
+            logger.error(`Error after hijacked ${objectName}.${funcName}:`, e)
+        }
+    }
 
     // Wrap the original function along with either/both of the provided functions
     if (beforeOriginalFunc && afterOriginalFunc) {
@@ -961,10 +985,10 @@ export function hijackPagePrototypeFunction(
             this: ThisParameterType<typeof original>,
             ...args: Parameters<typeof original>
         ) {
-            if (!beforeOriginalFunc(this, ...args))
+            if (!runBefore(this, ...args))
                 return
             const result = Reflect.apply(original, this, args)
-            afterOriginalFunc(this, ...args)
+            runAfter(this, ...args)
             return result
         }, unsafeWindow, { cloneFunctions: true })
     } else if (beforeOriginalFunc) {
@@ -972,7 +996,7 @@ export function hijackPagePrototypeFunction(
             this: ThisParameterType<typeof original>,
             ...args: Parameters<typeof original>
         ) {
-            if (!beforeOriginalFunc(this, ...args)) return
+            if (!runBefore(this, ...args)) return
             return Reflect.apply(original, this, args)
         }, unsafeWindow, { cloneFunctions: true })
     } else if (afterOriginalFunc) {
@@ -981,12 +1005,15 @@ export function hijackPagePrototypeFunction(
             ...args: Parameters<typeof original>
         ) {
             const result = Reflect.apply(original, this, args)
-            afterOriginalFunc(this, ...args)
+            runAfter(this, ...args)
             return result
         }, unsafeWindow, { cloneFunctions: true })
     } else {
         return
     }
+
+    hijackedNames.add(funcName)
+    hijackedFunctions.set(prototype, hijackedNames)
 }
 
 export function hijackPageListenerFunctions(): void {
@@ -1125,9 +1152,10 @@ function hijackPageFocusFunction(win = window): void {
 }
 
 const focusListenerDocs = new WeakSet()
-export function setupFocusHandler(doc = document, onFocus?: () => void): void {
+// Use force to re-add listeners after document.open, which removes them but keeps the same document object
+export function setupFocusHandler(doc = document, onFocus?: () => void, force = false): void {
     const win = doc?.defaultView
-    if (!win || focusListenerDocs.has(doc)) return
+    if (!win || (!force && focusListenerDocs.has(doc))) return
     let focusoutTimer = 0
 
     const blurOnce = e => {
