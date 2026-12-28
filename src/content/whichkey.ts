@@ -449,11 +449,13 @@ function completionsToElems(
     // TODO: if you keep this "docs" config stuff, cache it with the rest of the keymap stuff
     const docs = config.get("docs")
 
-    return completions.map(([remaining, mapstr, cmd]) => {
+    return completions
+        .filter(([remaining]) => remaining.length)
+        .map(([remaining, mapstr, cmd]) => {
         const remainingSpans = remaining.flatMap(str => [
             createElement("span", {
                 className: "KeyUnpressed",
-                textContent: str,
+                textContent: str, // Pressed keys use keyseq.printableKey which won't always match these
             }),
             document.createElement("wbr"),
         ])
@@ -807,17 +809,26 @@ async function onStateChanged(property?, _oldMode?, _oldValue?, _newValue?) {
     .forEach(([_a, { confName, subconfs }]) => {
         Array.from(subconfs.entries()).sort(([a], [b]) => b - a)
         .forEach(([_, { url, completions }]) => {
-            frag.appendChild(
-                createTableHeader(
-                    (confName === mapsKey ? confName : "inherited: " + confName) + (url === null ? "" : " | " + url),
-                    true,
-                ),
-            )
-            frag.append(
-                ...completionsToElems(completions, pressedSpans, confName),
-            )
+            // Can be length of 0. e.g. "ab" still gives us "a<N-b>" (should it though?)
+            // Maybe that should be fixed instead...
+            const completionRows = completionsToElems(completions, pressedSpans, confName)
+            if (completionRows.length) {
+                frag.appendChild(
+                    createTableHeader(
+                        (confName === mapsKey ? confName : "inherited: " + confName) + (url === null ? "" : " | " + url),
+                        true,
+                    ),
+                )
+                frag.append(...completionRows)
+            }
         })
     })
+
+    if (frag.children.length === 1) {
+        // Only child is the main header
+        hud.hide(whichkeyIframe)
+        return
+    }
 
     // const completionsForModes =  Array.from(mapSources.entries()).sort(([_k1, { order: a }], [_k2, { order: b }]) => a - b)
 
