@@ -4959,7 +4959,7 @@ export function unabbreviate(abbreviation: string) {
     - `<R-...>` and `<N-...>` only have an effect on the final key of a sequence.
     - `<!-...>` only applies to the key it is used on: with `<!-g>i` the page sees `g` but not `i`.
     - `<D-g>g` cannot be typed normally because releasing the first `g` breaks the sequence. Use `<P-g>g` instead.
-    - `hint` and `gobble` mode do not currently support `keyup` events.
+    - `gobble` mode does not currently support `keyup` events.
 
     An imaginative use of this is a "layer" where holding a key down changes the rest of the bindings:
 
