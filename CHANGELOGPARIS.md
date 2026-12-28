@@ -1,5 +1,15 @@
 # Paris changelog
 
+# Release 2026-28-12
+
+- New features
+    - `:toast` displays messages, warnings, errors and per-tab or global statuses outside of the cmdline. Also available as `tri.toast`. Macro recording uses these now
+    - Errors are displayed in toasts by default, use `:set printerrorsin cmdline` for the old behaviour
+    - The mode indicator now lives with the toasts: custom themes should position `.TridactylToastHost` instead of `.TridactylStatusIndicator`
+
+- Bug fixes
+    - More robust handling of pages calling `document.open`/`write`, including no longer ending up with two cmdline iframes fighting for focus
+
 # Release 2026-16-12
 
 - New features
