@@ -2714,8 +2714,10 @@ export function getURLWithSources(url: string | null, target: string[]) {
     }
 }
 
-/** Get the value of the key target with a URL to use with getURL.
- *  An undefined URL will be converted to the current location.
+/** Get the value of the key target.
+
+    If the user has not specified a key, use the corresponding key from
+    defaults, if one exists, else undefined.
     @hidden
  */
 export function get<K extends keyof default_config>(key: K): default_config[K]
@@ -2766,7 +2768,7 @@ export function getWithURL(url: string | null, target_typed?: keyof default_conf
 
 /** Get the value of the key target.
 
-    Please only use this with targets that will be used at runtime - it skips static checks. Prefer [[get]].
+    Please only use this with targets that will be used at runtime - it skips static checks. Prefer `get`.
  */
 export function getDynamic(...target: string[]) {
     return get(target[0] as keyof default_config, ...target.slice(1))
@@ -2774,7 +2776,7 @@ export function getDynamic(...target: string[]) {
 
 /** Get the value of the key target.
 
-    Please only use this with targets that will be used at runtime - it skips static checks. Prefer [[getAsync]].
+    Please only use this with targets that will be used at runtime - it skips static checks. Prefer `getAsync`.
  */
 
 export async function getAsyncDynamic(...target: string[]) {

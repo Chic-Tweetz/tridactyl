@@ -5078,10 +5078,13 @@ export async function bindwizard(...args: string[]) {
 /**
  * Like [[bind]] but for a specific url pattern (also see [[seturl]]).
  *
+ * Usage: `bindurl [pattern] [--mode=mode] [keys] [excmd]`
+ *
  * @param pattern Mandatory. The regex pattern on which the binding should take effect.
- * @param mode Optional. The mode the binding should be in (e.g. normal, insert, ignore, input). Defaults to normal.
- * @param keys Mandatory. The keys that should be bound.
- * @param excmd Optional. Without it, will display what `keys` are bound to in `mode`.
+ * @param args The same arguments as [[bind]]:
+ * - `--mode=[mode]` Optional. The mode the binding should be in (e.g. normal, insert, ignore, input). Defaults to normal.
+ * - `keys` Mandatory. The keys that should be bound.
+ * - `excmd` Optional. Without it, will display what `keys` are bound to in `mode`.
  *
  */
 //#background
@@ -5536,7 +5539,7 @@ export function getAutocmdEvents() {
  * - For ModeLeave and ModeEnter: a JavaScript regex that matches the previous or new mode name, respectively.
  * - For webRequest events (AuthRequired, BeforeRedirect, BeforeRequest, BeforeSendHeaders, Completed, ErrorOccured, HeadersReceived, ResponseStarted and SendHeaders): a [URL match pattern](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Match_patterns)
  *
- * @param excmd type depends on the event
+ * @param parts the excmd to run, type depends on the event
 
  * - For most events (DocStart, DocEnd, TabEnter, TabLeft, ...): the excmd to run (use [[composite]] to run multiple commands).
  *     - Example for zooming in more on a website:
