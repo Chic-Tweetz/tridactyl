@@ -177,10 +177,20 @@ export function parser(
                         builtinExcmds[name] !== undefined),
             )
             .sort()
-        if (matches.length > 1)
-            throw new Error(
-                `Ambiguous excmd: ${unexpandedFunc}. Possible matches: ${matches.join(", ")}`,
+        if (matches.length > 1) {
+            const firstName = exaliases[matches[0]] || matches[0]
+            const firstCmd = builtinExcmds[firstName]
+            if (matches.every(name => firstName === exaliases[name] || firstCmd === builtinExcmds[name])
             )
+                expandedExstr = normalizedExstr.replace(
+                    unexpandedFunc,
+                    matches[0],
+                )
+            else
+                throw new Error(
+                    `Ambiguous excmd: ${unexpandedFunc}. Possible matches: ${matches.join(", ")}`,
+                )
+        }
         if (matches.length === 1)
             expandedExstr = normalizedExstr.replace(
                 unexpandedFunc,
