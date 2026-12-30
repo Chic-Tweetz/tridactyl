@@ -98,7 +98,6 @@
 }
 
 :root #completions tr .documentation {
-    white-space: nowrap;
     overflow: auto;
     text-overflow: ellipsis;
 }

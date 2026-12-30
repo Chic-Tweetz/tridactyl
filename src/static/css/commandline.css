@@ -178,7 +178,6 @@ a.url:hover {
 .FindCompletionSource .breadcrumbs {
     width: 25%;
     padding: 0 0.75em;
-    text-overflow: ellipsis;
 }
 
 .FindCompletionSource .position {
@@ -198,6 +197,29 @@ a.url:hover {
     background: var(--tridactyl-of-bg);
 }
 
+.focused td {
+    white-space: pre-line;
+    vertical-align: top; /* Keep short cells in place when another one expands */
+}
+
+/* Added by completions.ts. Long cells can be scrolled with the mouse */
+.focused .cellContent {
+    display: inline-block;
+    vertical-align: top;
+    box-sizing: border-box;
+    max-width: 100%;
+    line-height: var(--tridactyl-cmplt-focused-line-height);
+    max-height: calc(
+        var(--tridactyl-cmplt-focused-max-lines) *
+            var(--tridactyl-cmplt-focused-line-height)
+    );
+    /* Keep the first line where it was before the row was focused */
+    margin: calc((var(--option-height) - var(--tridactyl-cmplt-focused-line-height)) / 2) 0;
+    overflow: hidden auto;
+    text-overflow: ellipsis;
+    scrollbar-width: thin;
+}
+
 .option.incognito .privatewindow {
     background-image: var(--tridactyl-private-window-icon-url);
 }
@@ -206,12 +228,12 @@ a.url:hover {
 .option .container {
     mask-size: 1em;
     mask-repeat: no-repeat;
-    mask-position: center;
+    mask-position: center calc((var(--option-height) - 1em) / 2); /* Stay level with the first line of text */
 }
 .option .privatewindow {
     background-size: 1em;
     background-repeat: no-repeat;
-    background-position: center;
+    background-position: center calc((var(--option-height) - 1em) / 2);
 }
 .option.container_blue .container {
     background-color: var(--tridactyl-container-color-blue);
@@ -287,11 +309,15 @@ a.url:hover {
     padding-left: 0.5rem;
 }
 
+#completions td {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 #completions .SettingsCompletionSource td.title,
 #completions .SettingsCompletionSource td.content,
 #completions .SettingsCompletionSource td.type {
     width: 15%;
-    text-overflow: ellipsis;
 }
 
 #completions .TabGroupCompletionOption td.title {

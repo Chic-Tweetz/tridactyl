@@ -155,6 +155,7 @@ export abstract class CompletionOptionHTML extends CompletionOption {
             case "focused":
                 this.html.classList.add("focused")
                 this.html.classList.remove("hidden")
+                this.wrapCells()
                 const myRect = this.html.getClientRects()[0]
                 if (myRect) {
                     const container = document.getElementById("completions")
@@ -162,7 +163,8 @@ export abstract class CompletionOptionHTML extends CompletionOption {
                     if (myRect.bottom > boxRect.bottom)
                         this.html.scrollIntoView()
                     else if (myRect.top < boxRect.top)
-                        this.html.scrollIntoView(false)
+                        // Always show the top of the row, even if it doesn't all fit
+                        this.html.scrollIntoView(myRect.height > boxRect.height)
                 }
                 break
             case "normal":
@@ -179,6 +181,20 @@ export abstract class CompletionOptionHTML extends CompletionOption {
 
     get state() {
         return this._state
+    }
+
+    /** Table cells ignore max-height, so give the CSS something inside them to limit */
+    private wrapCells() {
+        for (const cell of this.html.querySelectorAll("td")) {
+            if (!cell.hasChildNodes() || cell.querySelector(".cellContent")) continue
+            const content = document.createElement("span")
+            content.className = "cellContent"
+            content.append(...cell.childNodes)
+            // Templates put newlines before some cells' text, which .focused would display
+            const first = content.firstChild
+            if (first instanceof Text) first.data = first.data.replace(/^[ \t\n]*\n[ \t]*/, "")
+            cell.append(content)
+        }
     }
 }
 

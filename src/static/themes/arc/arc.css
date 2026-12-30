@@ -32,6 +32,7 @@
     --tridactyl-cmplt-font-family: var(--arc-font);
     --tridactyl-cmplt-font-size: 13px;
     --tridactyl-cmplt-option-height: 2.6em;
+    --tridactyl-cmplt-focused-line-height: 1.4em;
     --tridactyl-cmplt-border-top: none;
 
     --tridactyl-header-first-bg: var(--arc-card);
@@ -214,7 +215,6 @@
     padding-top: 2px;
     padding-bottom: 2px;
     padding-left: 8px;
-    vertical-align: middle;
 }
 
 .TridactylCommandline #completions .ExcmdCompletionOption td.excmd,

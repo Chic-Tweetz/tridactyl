@@ -110,7 +110,8 @@ const commandline_state = {
 
 // Click a completion cell to copy its contents to the clipboard
 commandline_state.completionsDiv.addEventListener("click", e => {
-    const t = e.target as HTMLElement
+    let t = e.target as HTMLElement
+    if (t.classList.contains("cellContent")) t = t.parentElement
     if (t.tagName === "TD" && t.textContent) {
         Messaging.message("excmd_background", "yank", t.textContent.trim())
     }

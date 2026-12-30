@@ -347,7 +347,6 @@ span.TridactylHint.TridactylJSHint {
 :root #completions td.doc {
     color: var(--tritheme-cmddoc-fg);
     font-style: italic;
-    white-space: nowrap;
     overflow: auto;
     text-overflow: ellipsis;
 }
