@@ -10,6 +10,22 @@ const compareNames = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const sortedRecord = entries =>
     Object.fromEntries(entries.sort(([a], [b]) => compareNames(a, b)))
 
+// Docs are displayed as plain text, so remove the markdown which doesn't read well as is.
+// Backticks and bullets do, so they stay.
+function stripMarkdown(text) {
+    const code = []
+    const stash = content => `\0${code.push(content) - 1}\0`
+    return text
+        .replace(/^[ \t]*```.*\n([\s\S]*?)\n?[ \t]*```[ \t]*$/gm, (_, content) => stash(content))
+        .replace(/`[^`\n]+`/g, stash)
+        .replace(/<!--[\s\S]*?-->/g, "")
+        .replace(/^#{1,6}[ \t]+/gm, "")
+        .replace(/\[\[([^\]\n]+)\]\]/g, "$1")
+        .replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, "$1")
+        .replace(/\*\*(\S|\S.*?\S)\*\*/g, "$1")
+        .replace(/\0(\d+)\0/g, (_, i) => code[i])
+}
+
 function convertMetadata(project) {
     if (project.schemaVersion !== TYPEDOC_SCHEMA_VERSION)
         throw new Error(
@@ -27,30 +43,49 @@ function convertMetadata(project) {
 
     const accessor = node => node?.getSignature || node?.setSignature
     const memberType = node => node?.type || accessor(node)?.type
-    const commentText = comment =>
-        (comment?.summary || [])
-            .map(part => part.text || "")
-            .join("")
-            .replace(/\n+$/, "")
-    const argFlags = comment => {
-        const flags = {}
-        for (const tag of comment?.blockTags || []) {
-            if (tag.tag !== "@flag") continue
-            const text = (tag.content || [])
-                .map(part => part.text || "")
-                .join("")
-            const flagText = text.split(/\r?\n[ \t]*\r?\n/, 1)[0]
-            const m = /^(-\S+)[ \t]+([^\n]+)\n*([\s\S]*)$/.exec(flagText.trim())
-            if (!m) continue
-            const [, flag, short, rest] = m
-            const elaboration = rest.trim()
-            flags[flag] = {
-                short,
-                description: elaboration ? `${short}\n\n${elaboration}` : short,
-            }
+    const partsText = parts =>
+        (parts || []).map(part => part.text || "").join("")
+    const parseFlags = comment =>
+        (comment?.blockTags || [])
+            .filter(tag => tag.tag === "@flag")
+            .map(tag => {
+                const text = partsText(tag.content).trim()
+                const [flagText] = text.split(/\r?\n[ \t]*\r?\n/, 1)
+                const m = /^(-\S+)[ \t]+([^\n]+)\n*([\s\S]*)$/.exec(flagText)
+                if (!m) return undefined
+                const [, flag, short, elaboration] = m
+                return {
+                    flag,
+                    short,
+                    elaboration: elaboration.trim(),
+                    // TypeDoc gives a tag everything up to the next one,
+                    // but past the first blank line it's part of the main text
+                    trailing: text.slice(flagText.length).trim(),
+                }
+            })
+            .filter(Boolean)
+    const commentText = comment => {
+        let text = partsText(comment?.summary).replace(/\n+$/, "")
+        let separator = "\n\n"
+        for (const { flag, short, trailing } of parseFlags(comment)) {
+            text += `${separator}${flag} ${short}`
+            if (trailing) text += `\n\n${trailing}`
+            separator = trailing ? "\n\n" : "\n"
         }
-        return flags
+        return stripMarkdown(text).trim()
     }
+    const argFlags = comment =>
+        Object.fromEntries(
+            parseFlags(comment).map(({ flag, short, elaboration }) => [
+                flag,
+                {
+                    short: stripMarkdown(short),
+                    description: stripMarkdown(
+                        elaboration ? `${short}\n\n${elaboration}` : short,
+                    ),
+                },
+            ]),
+        )
 
     const normalizeParameter = (parameter, resolving) => ({
         name: parameter.name,

@@ -279,6 +279,15 @@ function parseFlagTag(tag) {
     return [flag, short, elaboration, trailing]
 }
 
+// displayParts would put the text in a paragraph of its own, but it needs to follow the flag
+const renderInline = (context, text) =>
+    h(JSX.Raw, {
+        html: context
+            .markdown([{ kind: "text", text }])
+            .trim()
+            .replace(/^<p>([\s\S]*)<\/p>$/, "$1"),
+    })
+
 function renderFlagList(context, parsed) {
     if (parsed.length === 0) return null
     return h(
@@ -290,7 +299,7 @@ function renderFlagList(context, parsed) {
                 null,
                 h("code", null, flag),
                 " ",
-                short,
+                renderInline(context, short),
                 elaboration &&
                     context.displayParts([{ kind: "text", text: elaboration }]),
             ),

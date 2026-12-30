@@ -6180,27 +6180,26 @@ const KILL_STACK: Element[] = []
  * @flag -V create hints for invisible elements
  * - By default, elements outside the viewport when calling :hint are not hinted; this includes them anyways.
  * @flag -O don't create hints for obscured elements, equivalent to using `:set hinthideobscured true`
- * @flag -filter [delim] [elem => boolean] [delim]
- * - filter hintable elements with a JS predicate surrounded by space-separated delimiters, e.g. `hint -filter Ω elem => elem.children.length === 0 Ω`
+ * @flag -filter [delim] [elem => boolean] [delim] filter hintable elements with a JS predicate surrounded by space-separated delimiters, e.g. `hint -filter Ω elem => elem.children.length === 0 Ω`
  *
  * #### Hinting mode selection:
  *
- * - -q* quick (or rapid) hints mode. Stay in hint mode until you press `<Esc>`, e.g. `:hint -qb` to open multiple hints in the background or `:hint -qW excmd` to execute excmd once for each hint. This will return an array containing all elements or the result of executed functions (e.g. `hint -qpipe a href` will return an array of links).
- *     - For example, use `bind ;jg hint -Jc .rc > .r > a` on google.com to generate hints only for clickable search results of a given query
- * - -Q* quick "rehints", where elements & their positions are updated per selection. Essentially calls :hint again every time a hint is selected.
- * - -Qd quick "rehints" with a delay between hints in ms. Useful if selecting an element causes a non-instantaneous change on the page, like expanding/collapsing comments. E.g. `hint  -Qdb 250` to rehint 250ms after selecting each hint.
- * - -! execute all hints without waiting for a selection
- *     - For example, `hint -!bf Comments` opens in background tabs all visible links whose text matches `Comments`
- * - -/ search for text in elements (similar to `:set hintfiltermode vimperator`) without hint flags.
- *     - The `:hint.hintByText` and `:hint.filterByTag` commands can be used to switch between these two "modes" during hinting.
- *     - E.g. `:bind --mode=hint / hint.filterByText`
- * - -m [simple|vimperator|vimperator-reflow|words] override current `hintfiltermode` setting. Incompatible with `-/`
- * - -n [short|numeric|uniform|words] override current `hintnames` setting
- * - -chars [chars] override current `hintchars` setting
+ * @flag -q quick (or rapid) hints mode. Stay in hint mode until you press `<Esc>`, e.g. `:hint -qb` to open multiple hints in the background or `:hint -qW excmd` to execute excmd once for each hint. This will return an array containing all elements or the result of executed functions (e.g. `hint -qpipe a href` will return an array of links).
+ * - For example, use `bind ;jg hint -Jc .rc > .r > a` on google.com to generate hints only for clickable search results of a given query
+ * @flag -Q quick "rehints", where elements & their positions are updated per selection. Essentially calls :hint again every time a hint is selected.
+ * @flag -Qd quick "rehints" with a delay between hints in ms. Useful if selecting an element causes a non-instantaneous change on the page, like expanding/collapsing comments. E.g. `hint  -Qdb 250` to rehint 250ms after selecting each hint.
+ * @flag -! execute all hints without waiting for a selection
+ * - For example, `hint -!bf Comments` opens in background tabs all visible links whose text matches `Comments`
+ * @flag -/ search for text in elements (similar to `:set hintfiltermode vimperator`) without hint flags.
+ * - The `:hint.hintByText` and `:hint.filterByTag` commands can be used to switch between these two "modes" during hinting.
+ * - E.g. `:bind --mode=hint / hint.filterByText`
+ * @flag -m [simple|vimperator|vimperator-reflow|words] override current `hintfiltermode` setting. Incompatible with `-/`
+ * @flag -n [short|numeric|uniform|words] override current `hintnames` setting
+ * @flag -chars [chars] override current `hintchars` setting
  *
  * #### Deprecated options:
  *
- * - -br deprecated, use `-qb` instead
+ * @flag -br deprecated, use `-qb` instead
  *
  * #### Usage:
  *
