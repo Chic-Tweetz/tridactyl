@@ -270,6 +270,11 @@
     right: 10px;
 }
 
+.TridactylStatusIndicator.TridactylPrivate {
+    border-left-width: 6px !important;
+    border-color: #7514CF !important;
+}
+
 /* Show container colours on the left side */
 .TridactylStatusColorful {
     border-left-width: 6px !important;
@@ -303,11 +308,6 @@
 
 .TridactylModenmode {
     --tridactyl-status-bg: rgba(var(--tritheme-cyan-rgb), 0.9);
-}
-
-.TridactylPrivate {
-    /* border: var(--tritheme-status-private-border) !important; */
-    background: var(--tridactyl-status-bg) !important;
 }
 
 span.TridactylHint {
