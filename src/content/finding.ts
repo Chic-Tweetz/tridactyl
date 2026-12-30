@@ -4,7 +4,10 @@ import { browserBg, ownTabId } from "@src/lib/webext"
 import state from "@src/state"
 import * as State from "@src/state"
 import { compute as scrollCompute } from "compute-scroll-into-view"
-import { move_to_reveal } from "@src/content/commandline_content"
+import {
+    move_to_reveal,
+    remove_iframe_translation,
+} from "@src/content/commandline_content"
 
 // The host is the shadow root of a span used to contain all highlighting
 // elements. This is the least disruptive way of highlighting text in a page.
@@ -251,7 +254,12 @@ class FindHighlight extends HTMLSpanElement {
             this.scrollIntoView({ block: "center", inline: "center" })
         }
 
-        move_to_reveal(this.getBoundingClientRect())
+        if (!move_to_reveal(this.getBoundingClientRect())) {
+            // There's no room for the command line's input, so try to make some
+            if (scroll) this.scrollIntoView({ block: "center", inline: "center" })
+            if (!scroll || !move_to_reveal(this.getBoundingClientRect()))
+                remove_iframe_translation() // Better to cover the match than lose the input
+        }
 
         const focusable = this.queryInRange("a,input,button,details")
         if (focusElement && focusable) focusable.focus()

@@ -578,28 +578,51 @@ export function executeWithoutCommandLine(fn) {
     return result
 }
 
-export function move_to_reveal(rect: DOMRect) {
+/**
+ * Move the command line above or below rect if it would otherwise cover it.
+ *
+ * @returns false if that puts the input off screen, i.e. rect is too close to the edge of the window
+ */
+export function move_to_reveal(rect: DOMRect): boolean {
     const currentTranslation = (cmdline_iframe.style.translate || "0px 0px").split(" ")
     const currentX = currentTranslation ? parseFloat(currentTranslation[0]) : 0
     const currentY = (currentTranslation ? parseFloat(currentTranslation[1]) : 0) || 0 // "0px 0px" abbreviates to "0px" so this ends up being NaN
     const iframeRect = cmdline_iframe?.getBoundingClientRect?.()
-    if (!iframeRect) return
+    if (!iframeRect) return true
     iframeRect.x -= currentX
     iframeRect.y -= currentY
 
     if (iframeRect.right < rect.x || iframeRect.x > rect.right || iframeRect.bottom < rect.y || iframeRect.y > rect.bottom) {
         remove_iframe_translation()
-        return
+        return true
     }
 
-    const spaceAbove = iframeRect.y
-    const spaceBelow = window.innerHeight - iframeRect.bottom
-
-    if (spaceAbove > spaceBelow) {
-        cmdline_iframe.style.translate = `0px ${ rect.y - iframeRect.bottom }px`
-    } else {
-        cmdline_iframe.style.translate = `0px ${ rect.bottom - iframeRect.y }px`
+    // Themes can put the input above or below the completions
+    const input = cmdline_iframe.contentDocument
+        ?.querySelector("#command-line-holder")
+        ?.getBoundingClientRect()
+    // Closed, or not loaded yet
+    if (!iframeRect.height || !input) {
+        remove_iframe_translation()
+        return true
     }
+    const inputAtTop = input.top + input.height / 2 < iframeRect.height / 2
+
+    const fitsAbove = rect.y >= iframeRect.height
+    const fitsBelow = window.innerHeight - rect.bottom >= iframeRect.height
+    const moveAbove = rect.y - iframeRect.bottom
+    const moveBelow = rect.bottom - iframeRect.y
+
+    // If it doesn't fit on either side, let the completions go off screen rather than the input
+    let above = !inputAtTop
+    if (fitsAbove && fitsBelow) above = Math.abs(moveAbove) < Math.abs(moveBelow)
+    else if (fitsAbove || fitsBelow) above = fitsAbove
+
+    const move = above ? moveAbove : moveBelow
+    cmdline_iframe.style.translate = `0px ${move}px`
+
+    const inputTop = iframeRect.y + move + input.top
+    return inputTop >= 0 && inputTop + input.height <= window.innerHeight
 }
 
 export function remove_iframe_translation() {
