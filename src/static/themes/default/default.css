@@ -17,6 +17,15 @@
     --tridactyl-status-border: 1px lightgrey solid;
     --tridactyl-status-border-radius: 2px;
 
+    /* Whichkey popup */
+    --tridactyl-whichkey-border: var(--tridactyl-status-border);
+    --tridactyl-whichkey-border-radius: var(--tridactyl-status-border-radius);
+    --tridactyl-whichkey-opacity: 0.9;
+    /* Maximums: the popup shrinks to fit its contents */
+    --tridactyl-whichkey-width: 80%;
+    --tridactyl-whichkey-height: 460px;
+    --tridactyl-whichkey-bottom: 40px;
+
     /* Search highlight */
     /*
     TODO: use the "color" vars for background

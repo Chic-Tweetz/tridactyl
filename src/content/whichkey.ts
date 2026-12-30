@@ -10,6 +10,7 @@
 import {
     addContentStateChangedListener,
     contentState,
+    ContentStateProperty,
 } from "@src/content/state_content"
 import * as keyseq from "@src/lib/keyseq"
 import * as State from "@src/state"
@@ -19,51 +20,29 @@ import * as config from "@src/lib/config"
 import { theme } from "./styling"
 import Logger from "@src/lib/logging"
 import * as hud from "@src/content/hud"
-import { isExProgram } from "@src/lib/excmd"
+import { isExProgram, programSource } from "@src/lib/excmd"
 
 const logger = new Logger("whichkey")
 let whichkeyIframe: HTMLIFrameElement
-let iframeReady = false
+let popup: hud.HUDElement // whichkeyIframe once added to the HUD
+let attachPromise: Promise<boolean>
 let level = "none" // none | multi | all
 let toggleLevel = "multi" // level to be set when :whichkey toggles it on
-let completions
-let keystringsToCmdsCache = new Map()
-const keymapConfigListeners = new Set()
+let completionsTable: HTMLTableElement
 let stateChangeDebounceTimer = -1
 const debounceMs = 100
 
-getAsync("whichkey").then(show => {
-    if (show !== "none") {
-        level = show
-        toggleLevel = show
-        init()
-        if (level === "all") {
-            attachIframe()
-            .then(() => onStateChanged("mode", "normal", "normal", "normal"))
-            .catch(() => logger.error("Could not create a whichkey iframe."))
-        }
-    }
-})
+getAsync("whichkey").then(show => setLevel(show))
 
 function init() {
     createIframe()
     listen()
 }
 
-// Currently hard-coding position/size which we'd certainly want to be customisable
+// Positioned and sized by .TridactylWhichKey in content.css
 function createIframe() {
     const iframe = document.createElement("iframe")
-    iframe.style.position = "fixed"
-    iframe.style.opacity = "0.9"
-    iframe.style.left = "10%"
-    iframe.style.bottom = "40px"
-    iframe.style.width = "80%"
-    iframe.style.height = "460px"
-    iframe.style.border = "1px solid rgb(13 185 215)"
-    iframe.style.borderRadius = "5px"
-    iframe.style.zIndex = "2147483647"
-    ;(iframe.style as any).colorScheme = "light dark" // Allow transparency
-    iframe.style.display = level === "all" ? "" : "none"
+    iframe.className = "TridactylWhichKey"
     iframe.id = "whichkey"
 
     // Made blank.html with the idea that it could be used for anything
@@ -72,13 +51,12 @@ function createIframe() {
     return iframe
 }
 
-async function attachIframe() {
-    if (!whichkeyIframe) return false
-    if (iframeReady) return true
-    return new Promise((resolve, reject) => {
+// Resolves to false if we can't get at the iframe's content
+function attachIframe(): Promise<boolean> {
+    attachPromise ??= new Promise(resolve => {
+        // Also called if the HUD has to reattach the iframe, which empties it
         whichkeyIframe.onload = () => {
             if (whichkeyIframe.contentDocument) {
-                iframeReady = true
                 // We can inject our .css files without having to
                 // include <link>s (or <script>s) in the blank.html src
                 // so that's a nice way of styling a general purpose blank.html iframe
@@ -97,8 +75,9 @@ async function attachIframe() {
                 const table = document.createElement("table")
                 table.className = "WhichKey"
                 whichkeyIframe.contentDocument.body.appendChild(table)
-                completions = table
-                whichkeyIframe = whichkeyIframe
+                completionsTable = table
+                // Stylesheets and themes can finish loading after we've drawn the table
+                new ResizeObserver(fitIframe).observe(table)
 
                 // It would be nice to be able to scroll / filter the iframe with key presses
                 // but for now, if you click a link (excmd binds will link to the help page) or something,
@@ -106,208 +85,55 @@ async function attachIframe() {
                 whichkeyIframe.contentWindow.addEventListener("focus", () =>
                     window.focus(),
                 )
+                attachPromise = Promise.resolve(true)
                 resolve(true)
             } else {
-                reject(false)
+                logger.error("Could not access the whichkey iframe's content.")
+                resolve(false)
             }
         }
         // Inserting before the cmdline so the cmdline should appear on top
-        hud.addElement(
+        popup = hud.addElement(
             whichkeyIframe, {
                 mouseable: true,
                 beforeElement: `[src="${browser.runtime.getURL("static/commandline.html")}"]`,
-                startHidden: level !== "all",
+                startHidden: true, // until there's something to show
                 popover: true,
                 name: "whichkey",
                 unique: true,
             }
         )
     })
+    return attachPromise
 }
 
 // Update whichkey display after keypresses
 function listen() {
-    addContentStateChangedListener((...args) => {
-        clearTimeout(stateChangeDebounceTimer)
-        stateChangeDebounceTimer = setTimeout(
-            () => onStateChanged(...args),
-            debounceMs,
-        )
-    })
-    // addBindUrlListener()
-}
-
-// Invalidate cache when a key map changes
-function addKeymapConfigListener(mapName) {
-    if (keymapConfigListeners.has(mapName)) return
-    keymapConfigListeners.add(mapName)
-    config.addChangeListener(mapName, () => {
-        keystringsToCmdsCache = new Map()
-        if (whichkeyIframe.style.display !== "none") onStateChanged()
+    addContentStateChangedListener(scheduleUpdate)
+    // Binds can come from several inherited maps and subconfigs, so just listen for any config change.
+    // The debounce gives config and the key trie cache time to update first.
+    browser.storage.onChanged.addListener(changes => {
+        if ("userconfig" in changes) refresh()
     })
 }
 
-// Returns an array of arrays of map names with PrintableKey-style keymaps,
-// where each item beyond the first is inherited
-// eg [["vmaps", {...}], ["nmaps", {...}], ["browsermaps", {...}]]
-// which is a bit convoluted and tricky to unravel so should probably neaten it up
-function _getBindsForMapName(mapName) {
-    if (keystringsToCmdsCache.has(mapName)) {
-        return keystringsToCmdsCache.get(mapName)
-    }
-    const keystrMap = unwrapInherits(mapName).map(
-        ({ name, urlBinds, binds }) => ({
-            name,
-            urlBinds,
-            binds,
-        }),
-    )
-    keystringsToCmdsCache.set(mapName, keystrMap)
-    return keystrMap
-}
-
-// Get keymaps, but separate out inherited binds (eg vmaps inherits nmaps)
-// and separate url binds too, to return an array of objects the form
-// [{ name, urlBinds, binds }...]
-// where "name" is the map name in order of inherits found, eg for vmaps:
-// [{ name: "vmaps", urlBinds: {...}, binds: {...}, { name: "nmaps", binds: {...}, urlBinds: {...} },]
-// by default, browsermaps is added to the end of any array as they're available in any mode
-function unwrapInherits(mapName, includeBrowserMaps = true) {
-    const maps = []
-    while (mapName) {
-        maps.push({
-            name: mapName,
-            urlBinds: config.getURL(window.location.href, [mapName]) || {},
-            binds: config.getWithURL(null, mapName),
-        })
-        const map = maps[maps.length - 1]
-        Object.keys(map.urlBinds).forEach(bind => delete map.binds[bind])
-
-        addKeymapConfigListener(mapName)
-        mapName = map.binds["🕷🕷INHERITS🕷🕷"]
-        delete map.binds["🕷🕷INHERITS🕷🕷"]
-
-        if (!mapName && includeBrowserMaps) {
-            includeBrowserMaps = false
-            mapName = "browsermaps"
-        }
-    }
-
-    // Remove duplicates from inherited binds and convert config objects to KeyMaps
-    for (let i = 0; i < maps.length - 1; ++i) {
-        maps[i].binds = keyseq.mapstrMapToKeyMap(
-            new Map(
-                Object.entries(maps[i].binds).filter(
-                    ([bind, cmd]) => maps[i + 1].binds[bind] !== cmd,
-                ) as any,
-            ),
-        )
-        maps[i].urlBinds = keyseq.mapstrMapToKeyMap(
-            new Map(
-                Object.entries(maps[i].urlBinds).filter(
-                    ([bind, cmd]) => maps[i + 1].urlBinds[bind] !== cmd,
-                ) as any,
-            ),
-        )
-    }
-    maps[maps.length - 1].urlBinds = keyseq.mapstrMapToKeyMap(
-        new Map(Object.entries(maps[maps.length - 1].urlBinds)),
-    )
-    maps[maps.length - 1].binds = keyseq.mapstrMapToKeyMap(
-        new Map(Object.entries(maps[maps.length - 1].binds)),
-    )
-
-    return maps
-}
-
-// Convert MinimalKey arrays to PrintableKey arrays
-// this lets us filter them by our content state suffix
-function _keyseqsToStrings(keymap) {
-    return Array.from(keymap as Iterable<[any, any]>).map(
-        ([keys, cmd]: [any, any]) => [
-            keys.map(key => keyseq.PrintableKey(key, true)),
-            cmd,
-        ],
+function scheduleUpdate(property?: ContentStateProperty) {
+    clearTimeout(stateChangeDebounceTimer)
+    stateChangeDebounceTimer = setTimeout(
+        () => update(property).catch(e => logger.error("Update failed:", e)),
+        debounceMs,
     )
 }
 
-// Just exploring ideas
-// This lets us get strings from the help pages
-// currently by fetch()ing that page - can we access that data otherwise?
-// (like we can get with "@src/.metadata.generated")
-let excmdHelpDocFrag = null // essentially storing all the elements of the excmds help page in here
-
-// transform is passed the top element of the excmd's help entry
-// which can be used to find text... like the text in the <li>s explaining what hint args do
-// I think what would be nicer is some config object that has some nice whichkey-friendly strings in it
-// You could use that to document binds or aliases
-// eg :composite and :js binds/aliases aren't necessarily self documenting
-// yes I do think that would be better... this was fun though
-async function _queryExcmdHelp(
-    excmd: string,
-    transform: (HTMLElement) => any = el => el,
-) {
-    if (!excmdHelpDocFrag) {
-        const html = await fetch(
-            browser.runtime.getURL("static/docs/modules/_src_excmds_.html"),
-        ).then(f => f.text())
-        const template = document.createElement("template")
-        template.innerHTML = html
-        // can now query excmdHelpDocFrag like it's the document in the help pages
-        excmdHelpDocFrag = template.content
-    }
-
-    // Ideally this element has all the bits we're after for the given excmd
-    const section = excmdHelpDocFrag.querySelector(
-        `[name='${excmd}']`,
-    ).parentElement
-
-    return transform(section)
+// Redraw if the popup is, or might need to be, visible
+function refresh() {
+    if (level === "all" || (popup && !popup.hidden)) scheduleUpdate()
 }
-
-// Parse the list explaining each :hint arg and map the flags to their explanation
-// let hintFlagsHelp: Map<string, string> = null
-
-// Pass a hint flag (eg "-b") and get that flag's explanation (ideally)
-// Not complete (won't work with :hint -qb for instance) and probably won't complete
-// Because I prefer the idea of a documentation config object I reckon
-/* function hintFlagsToHelpDescription(flag) {
-    if (!hintFlagsHelp) {
-        hintFlagsHelp = new Map()
-        queryExcmdHelp(
-            "hint",
-            hintSection =>
-                new Map(
-                    Array.from(
-                        hintSection.querySelectorAll(".tsd-parameters li"),
-                    )
-                        .map(li => (li as HTMLElement).textContent.trim())
-                        .filter(text => text.startsWith("-"))
-                        .map(text => {
-                            let flagKey = text.split(" ", 1)[0].slice(1)
-                            // -J* and -q*
-                            if (flagKey[1] === "*") {
-                                flagKey = flagKey.slice(0, 1)
-                            }
-                            return [
-                                flagKey,
-                                text.slice(flagKey.length + 1).trim(),
-                            ]
-                        }),
-                ),
-        ).then(map => (hintFlagsHelp = map))
-    }
-
-    return hintFlagsHelp.get(flag)
-} */
-
-// commenting this out in favour of "docs" config object
-// hintFlagsToHelpDescription("hint")
 
 // Some HTML element helpers follow
 // I wouldn't be surprised if a nice library for this sort of thing is already imported
 function replaceTableChildren(newChildren: DocumentFragment) {
-    completions.replaceChildren(newChildren)
+    completionsTable.replaceChildren(newChildren)
 }
 
 function createTableHeader(text = "", subheader = true) {
@@ -488,8 +314,8 @@ function completionsToElems(
 
         const target =
             hrefToAnchor === location.href.split("#")[0]
-                ? `"_parent"`
-                : `"_blank"`
+                ? "_top" // _parent would be the HUD iframe
+                : "_blank"
         const firstCmd = namespace.length
             ? cmdFirstWord.slice(namespace.length + 1)
             : cmdFirstWord
@@ -501,25 +327,7 @@ function completionsToElems(
                 ? exaliases[cmdFirstWord].split(" ", 1)[0]
                 : firstCmd.toLowerCase())
 
-        // Also get help text for hint args
-        // will probably replace this with something less specific
-        // like customisable doc strings in a config object
         const extraEls = []
-        // just gonna comment this out - better to have one source of custom strings, might as well be the "docs" config object?
-        // if (cmdFirstWord === "hint" && cmdRest.startsWith(" -")) {
-        //     const docstr = hintFlagsToHelpDescription(
-        //         cmdRest.split("-", 2)[1],
-        //     )
-        //     if (docstr) {
-        //         extraEls.push(
-        //             createElement("span", {
-        //                 className: "Info",
-        //                 textContent: " " + docstr + " ",
-        //             }),
-        //         )
-        //     }
-        // }
-
         // just real quick here for checkin
         // yeah i quite like it actually
         // maybe worth doing well
@@ -607,127 +415,150 @@ function isCountAware(mode) {
 }
 
 // Update the popup when keys are pressed or mode changes
+async function update(property?: ContentStateProperty) {
+    if (level === "none" || !(await attachIframe())) return
+
+    const view = await getView(property)
+    // Could have been turned off while we were waiting
+    if (level === "none" || view === undefined) return
+
+    if (view === null) {
+        popup.hide()
+        return
+    }
+    replaceTableChildren(view)
+    popup.show()
+    fitIframe()
+}
+
+// Shrink the iframe to its table so that the empty space doesn't get in the way of the mouse
+function fitIframe() {
+    if (popup.hidden) return
+    // Give the table as much space as the stylesheet allows before measuring it
+    whichkeyIframe.style.width = whichkeyIframe.style.height = ""
+    const { width, height } = completionsTable.getBoundingClientRect()
+    whichkeyIframe.style.width = Math.ceil(width) + "px"
+    whichkeyIframe.style.height = Math.ceil(height) + "px"
+}
+
+// Choose what to display: null hides the popup, undefined leaves it as it is
 // Currently I've hardcoded several specific cases
 // The main one being displaying keybinds for the current mode
 // The other two being markjump/markadd and quickmark, where existing marks are shown
-async function onStateChanged(property?, _oldMode?, _oldValue?, _newValue?) {
-    if (level === "none" || !(await attachIframe())) return
-
+async function getView(
+    property?: ContentStateProperty,
+): Promise<DocumentFragment | null | undefined> {
     // Just grabbing straight from the contentState object rather than using the callback's args
     // Is that alright? I'm certainly finding it easier
-    let mode: string = contentState.mode // just gonna see what this does for me...
+    const mode: string = contentState.mode
 
-    // currently pseudo_mode is only ever set by :gobble,
-    // to the name of the excmd :gobble will call when it's done
+    // pseudo_mode is set by :gobble to the name of the excmd it will call when it's done,
+    // and to "ex" while the command line is open
     // (this is also a nice addition for the modeindicator which can show things like "gobble|markadd")
     const extra = contentState.pseudo_mode
 
-    // Display existing marks and their urls & scroll locations
-    // Scroll locations are probably useless info... but you never know
-    // just gives us something to display in our fancy new whichkey box
-    if (mode === "gobble" && (extra === "markadd" || extra === "markjump")) {
-        const localMarks = await State.getAsync("localMarks")
-        const globalMarks = await State.getAsync("globalMarks")
-        const currentUrl = location.href.split("#")[0]
-        const marksForPage = localMarks.get(currentUrl) || []
+    if (mode === "gobble") {
+        if (extra === "markadd" || extra === "markjump") return marksView(extra)
+        if (extra === "quickmark") return quickmarksView()
+        // We have no other special gobble displays
+        // We could have such displays be configurable mind you
+        return undefined
+    }
 
-        const frag = document.createDocumentFragment()
+    return keymapView(extra && property !== "mode" ? extra : mode)
+}
 
-        frag.appendChild(createTableHeader(extra, false))
+// Display existing marks and their urls & scroll locations
+// Scroll locations are probably useless info... but you never know
+// just gives us something to display in our fancy new whichkey box
+async function marksView(action: "markadd" | "markjump") {
+    const localMarks = await State.getAsync("localMarks")
+    const globalMarks = await State.getAsync("globalMarks")
+    const currentUrl = location.href.split("#")[0]
+    const marksForPage = localMarks.get(currentUrl) || []
 
-        if (extra === "markjump") {
-            const beforeMark = await State.getAsync("beforeJumpMark")
-            if (beforeMark) {
-                const row = createTableRow(
-                    { className: "Keyseq KeyUnpressed", textContent: "`" },
-                    {
-                        className: "Command",
-                        textContent:
-                            beforeMark.scrollX + "," + beforeMark.scrollY,
-                    },
+    const frag = document.createDocumentFragment()
+
+    frag.appendChild(createTableHeader(action, false))
+
+    if (action === "markjump") {
+        const beforeMark = await State.getAsync("beforeJumpMark")
+        if (beforeMark) {
+            const row = createTableRow(
+                { className: "Keyseq KeyUnpressed", textContent: "`" },
+                {
+                    className: "Command",
+                    textContent:
+                        beforeMark.scrollX + "," + beforeMark.scrollY,
+                },
+            )
+
+            if ((await ownTabId()) !== beforeMark.tabId) {
+                row.appendChild(
+                    createTableCell({
+                        className: "Info",
+                        textContent: beforeMark.url,
+                    }),
                 )
-
-                if ((await ownTabId()) !== beforeMark.tabId) {
-                    row.appendChild(
-                        createTableCell({
-                            className: "Info",
-                            textContent: beforeMark.url,
-                        }),
-                    )
-                }
-
-                frag.appendChild(row)
             }
+
+            frag.appendChild(row)
         }
-
-        frag.appendChild(createTableHeader("Local Marks", true))
-
-        marksForPage.forEach((scrolls, key) => {
-            frag.appendChild(
-                createTableRow(
-                    { className: "Keyseq KeyUnpressed", textContent: key },
-                    {
-                        className: "Command",
-                        textContent: scrolls.scrollX + "," + scrolls.scrollY,
-                    },
-                ),
-            )
-        })
-
-        frag.appendChild(createTableHeader("Global Marks", true))
-
-        globalMarks.forEach((mark, key) => {
-            frag.appendChild(
-                createTableRow(
-                    { className: "Keyseq KeyUnpressed", textContent: key },
-                    {
-                        className: "Command",
-                        textContent: mark.scrollX + "," + mark.scrollY,
-                    },
-                    { className: "Info", textContent: mark.url },
-                ),
-            )
-        })
-
-        replaceTableChildren(frag)
-
-        // whichkeyIframe.style.display = ""
-        hud.show(whichkeyIframe)
-        return
     }
 
-    // Display existing quickmarks and their keys
-    if (mode === "gobble" && extra === "quickmark") {
-        const frag = document.createDocumentFragment()
-        ;(frag as any).replaceChildren(
-            createTableHeader("Quickmark", false),
-            ...Object.entries(config.get("nmaps"))
-                .filter(
-                    ([k, cmd]) =>
-                        k.startsWith("go") &&
-                        (cmd as string).startsWith("open "),
-                )
-                .map(([k, cmd]) =>
-                    createTableRow(
-                        { className: "KeyUnpressed", textContent: k.slice(2) },
-                        {
-                            className: "Info",
-                            textContent: (cmd as string).slice(5),
-                        },
-                    ),
-                ),
+    frag.appendChild(createTableHeader("Local Marks", true))
+
+    marksForPage.forEach((scrolls, key) => {
+        frag.appendChild(
+            createTableRow(
+                { className: "Keyseq KeyUnpressed", textContent: key },
+                {
+                    className: "Command",
+                    textContent: scrolls.scrollX + "," + scrolls.scrollY,
+                },
+            ),
         )
-        replaceTableChildren(frag)
-        hud.show(whichkeyIframe)
-        return
-    }
+    })
 
-    // We have no other special gobble displays
-    // We could have such displays be configurable mind you
-    if (mode === "gobble") return
-    if (extra && property !== "mode") mode = extra
-    // if (extra !== "") mode = extra
+    frag.appendChild(createTableHeader("Global Marks", true))
 
+    globalMarks.forEach((mark, key) => {
+        frag.appendChild(
+            createTableRow(
+                { className: "Keyseq KeyUnpressed", textContent: key },
+                {
+                    className: "Command",
+                    textContent: mark.scrollX + "," + mark.scrollY,
+                },
+                { className: "Info", textContent: mark.url },
+            ),
+        )
+    })
+
+    return frag
+}
+
+// Display existing quickmarks and their keys
+function quickmarksView() {
+    const frag = document.createDocumentFragment()
+    frag.append(
+        createTableHeader("Quickmark", false),
+        ...Object.entries(config.get("nmaps"))
+            // Binds can also be ex programs
+            .map(([k, cmd]): [string, string] => [k, programSource(cmd) || ""])
+            .filter(([k, cmd]) => k.startsWith("go") && cmd.startsWith("open "))
+            .map(([k, cmd]) =>
+                createTableRow(
+                    { className: "KeyUnpressed", textContent: k.slice(2) },
+                    { className: "Info", textContent: cmd.slice(5) },
+                ),
+            ),
+    )
+    return frag
+}
+
+// Display binds which could follow the keys pressed so far
+function keymapView(mode: string): DocumentFragment | null {
     // The name of the keymap we'll use
     let mapsKey
     if (["normal", "insert", "visual"].includes(mode)) {
@@ -742,8 +573,7 @@ async function onStateChanged(property?, _oldMode?, _oldValue?, _newValue?) {
         pressedKeys = keyseq.splitNumericPrefix(pressedKeys)[1]
 
     if (!pressedKeys || pressedKeys.length === 0 && level !== "all") {
-        hud.hide(whichkeyIframe)
-        return
+        return null
     }
 
     const completions = keyseq.completionsForKeyTrie(pressedKeys, keyseq.keyTrie(mapsKey), true, true)
@@ -824,30 +654,10 @@ async function onStateChanged(property?, _oldMode?, _oldValue?, _newValue?) {
         })
     })
 
-    if (frag.children.length === 1) {
-        // Only child is the main header
-        hud.hide(whichkeyIframe)
-        return
-    }
+    // Only child is the main header
+    if (frag.children.length === 1) return null
 
-    // const completionsForModes =  Array.from(mapSources.entries()).sort(([_k1, { order: a }], [_k2, { order: b }]) => a - b)
-
-    // for (const [mapName, { completions }] of completionsForModes) {
-    //     if (completions.length > 0) {
-    //         frag.appendChild(
-    //             createTableHeader(
-    //                 mapName === mapsKey ? mapName : "inerited: " + mapName,
-    //                 true,
-    //             )
-    //         )
-    //         frag.append(
-    //             ...completionsToElems(completions, pressedSpans, mapName),
-    //         )
-    //     }
-    // }
-
-    hud.show(whichkeyIframe)
-    replaceTableChildren(frag)
+    return frag
 }
 
 config.addChangeListener("whichkey", whichkeyConfigListener)
@@ -871,16 +681,11 @@ function setLevel(newLevel, overrideConfig = false) {
         if (newLevel !== "none") toggleLevel = newLevel
         level = newLevel
     }
-    if (whichkeyIframe) {
-        // if (level === "none") whichkeyIframe.style.display = "none"
-        if (level === "none") hud.hide(whichkeyIframe)
-        if (level === "all") {
-            attachIframe()
-            // whichkeyIframe.style.display = ""
-            hud.show(whichkeyIframe)
-        }
-    } else if (level !== "none") {
-        init()
+    if (level === "none") {
+        popup?.hide()
+    } else {
+        if (!whichkeyIframe) init()
+        refresh()
     }
     if (overrideConfig && newLevel !== "toggle") {
         removeChangeListener("whichkey", whichkeyConfigListener)

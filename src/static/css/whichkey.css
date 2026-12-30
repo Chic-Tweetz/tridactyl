@@ -1,7 +1,13 @@
 @import url("../themes/auto/auto.css");
 
+/* Only the table should be visible, even if a custom theme gives our pages a background */
+.WhichKeyRoot,
 .WhichKeyRoot body {
-    background: var(--tridactyl-bg-base);
+    background: transparent !important;
+    overflow: hidden;
+}
+
+.WhichKeyRoot body {
     color: var(--tridactyl-fg-normal);
     font-family: var(--tridactyl-cmplt-font-family), monospace;
     font-size: var(--tridactyl-cmplt-font-size);
@@ -9,7 +15,17 @@
 }
 
 .WhichKey {
+    /* Tables can't scroll, but blocks can */
+    display: block;
+    overflow: auto;
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: 100vw;
+    max-height: 100vh;
     padding: 8px;
+    background: var(--tridactyl-bg-base);
+    border: var(--tridactyl-whichkey-border);
+    border-radius: var(--tridactyl-whichkey-border-radius);
 }
 
 .WhichKey .Header,

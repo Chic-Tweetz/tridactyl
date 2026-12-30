@@ -15,6 +15,22 @@
     max-height: 100% !important;
 }
 
+/* The whichkey popup's iframe. This is invisible: the table inside is styled by whichkey.css.
+ * whichkey.ts shrinks it to fit the table, so width and height are really maximums */
+.TridactylWhichKey {
+    position: fixed;
+    left: calc((100% - var(--tridactyl-whichkey-width)) / 2);
+    bottom: var(--tridactyl-whichkey-bottom);
+    width: var(--tridactyl-whichkey-width);
+    max-width: var(--tridactyl-whichkey-width);
+    height: var(--tridactyl-whichkey-height);
+    max-height: var(--tridactyl-whichkey-height);
+    border: none;
+    opacity: var(--tridactyl-whichkey-opacity);
+    z-index: 2147483647;
+    color-scheme: light dark; /* Allow transparency */
+}
+
 /* Positioned by .TridactylToastHost */
 .TridactylStatusIndicator {
     font-family: var(--tridactyl-status-font-family) !important;
